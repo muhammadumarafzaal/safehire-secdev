@@ -202,6 +202,20 @@ export default function BrowseOpportunitiesModule({
             )}
           </div>
 
+          {/* Activity 5 Task 2: Quick XSS Test Trigger for Search */}
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '14px', fontSize: 'var(--text-xs)' }}>
+            <span style={{ color: 'var(--ink-muted)' }}>
+              Search inputs are sanitized client-side and parameterized backend-side to neutralize XSS &amp; SQLi.
+            </span>
+            <button
+              type="button"
+              onClick={() => handleSearchChange("<script>alert('XSS-Search')</script>")}
+              style={{ background: 'none', border: 'none', color: 'var(--danger)', cursor: 'pointer', textDecoration: 'underline', padding: 0 }}
+            >
+              Test XSS Query (&lt;script&gt;alert(1)&lt;/script&gt;)
+            </button>
+          </div>
+
           {/* Search Validation Feedback Warning */}
           {searchWarning && (
             <div style={{

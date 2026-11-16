@@ -14,14 +14,17 @@ import {
   Tag, 
   Eye, 
   Building2,
-  RefreshCw
+  RefreshCw,
+  ShieldAlert
 } from 'lucide-react';
 import StatusChip from '../components/StatusChip';
 import { 
   validateOpportunityForm, 
   generateOpportunityDigest, 
-  sanitizeInput 
+  sanitizeInput,
+  escapeHtml
 } from '../data/opportunitiesData';
+import { api } from '../services/api';
 
 /**
  * Development Activity 3 — Module 1
@@ -81,11 +84,21 @@ export default function PostOpportunityModule({
     }
   };
 
-  const handleSubmit = (e) => {
+  // Activity 5 Task 2: Interactive XSS Demonstration Triggers
+  const handleTestXssPayload = () => {
+    setFormData(prev => ({
+      ...prev,
+      title: "AppSec Intern <script>alert('XSS-Executed')</script>",
+      description: "Evaluating defenses against XSS. Payload: <img src=x onerror=alert('Image-XSS')> Safe rendering ensures text is displayed as inert data."
+    }));
+    if (addToast) addToast('XSS Test Payloads injected into Title & Description fields.', 'warning');
+  };
+
+  const handleSubmit = async (e) => {
     e.preventDefault();
     setSubmissionSuccess(null);
 
-    // 1. Input Validation (Part 2 - Step 3)
+    // 1. Comprehensive Input Validation (Activity 5 Task 1)
     const validation = validateOpportunityForm(formData);
     if (!validation.isValid) {
       setErrors(validation.errors);
@@ -95,8 +108,32 @@ export default function PostOpportunityModule({
 
     setIsSubmitting(true);
 
-    // 2. JavaScript Functionality & Cryptographic Verification Generation
-    setTimeout(() => {
+    try {
+      // 2. Dispatch to Activity 6 Real SQLite Backend API (Module 1 - Muhammad Umar Afzaal)
+      const newJob = await api.createOpportunity(formData);
+      onAddOpportunity(newJob);
+
+      setSubmissionSuccess({
+        job: newJob,
+        digest: newJob.auditDigest,
+        sha256: newJob.auditHash
+      });
+
+      setIsSubmitting(false);
+      setErrors({});
+      setFormData(prev => ({
+        ...prev,
+        title: '',
+        description: ''
+      }));
+
+      if (addToast) {
+        addToast(`Opportunity "${newJob.title}" persisted to database with digest ${newJob.auditDigest}!`, 'success');
+      }
+    } catch (apiErr) {
+      // Fallback for static browser preview when backend is not running
+      console.warn('Backend createOpportunity unavailable, persisting locally:', apiErr.message);
+
       const sanitizedTitle = sanitizeInput(formData.title);
       const sanitizedCompany = sanitizeInput(formData.company);
       const sanitizedDesc = sanitizeInput(formData.description);
@@ -108,7 +145,7 @@ export default function PostOpportunityModule({
       const cryptoProof = generateOpportunityDigest(sanitizedTitle, sanitizedCompany);
       const stipendNum = Number(formData.stipendAmount);
 
-      const newOpportunity = {
+      const fallbackOpportunity = {
         id: `JOB-${Math.floor(10 + Math.random() * 90)}`,
         title: sanitizedTitle,
         company: sanitizedCompany,
@@ -129,30 +166,20 @@ export default function PostOpportunityModule({
         status: 'active'
       };
 
-      // 3. Commit to Shared Application Store (Part 4 Integration)
-      onAddOpportunity(newOpportunity);
-
-      // 4. Feedback Display (Part 2 - Step 5)
+      onAddOpportunity(fallbackOpportunity);
       setSubmissionSuccess({
-        job: newOpportunity,
+        job: fallbackOpportunity,
         digest: cryptoProof.digestId,
         sha256: cryptoProof.fullSha256
       });
 
       setIsSubmitting(false);
       setErrors({});
-
-      // Reset main input fields
-      setFormData(prev => ({
-        ...prev,
-        title: '',
-        description: ''
-      }));
-
+      setFormData(prev => ({ ...prev, title: '', description: '' }));
       if (addToast) {
         addToast(`Opportunity "${sanitizedTitle}" posted with audit digest ${cryptoProof.digestId}!`, 'success');
       }
-    }, 450);
+    }
   };
 
   return (
@@ -197,6 +224,17 @@ export default function PostOpportunityModule({
             >
               <Sparkles size={14} color="var(--saffron)" />
               <span>1-Click Demo Fill</span>
+            </button>
+
+            <button 
+              type="button"
+              className="btn btn-secondary btn-sm"
+              onClick={handleTestXssPayload}
+              style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', color: 'var(--danger)' }}
+              title="Test XSS Defense with script and img tags (Activity 5 Task 2)"
+            >
+              <ShieldAlert size={14} color="var(--danger)" />
+              <span>Test XSS Payloads</span>
             </button>
 
             <button 

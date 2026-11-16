@@ -584,6 +584,7 @@ export default function StudentDashboard({ user, onOpenAudit, onLogout, addToast
           onClose={() => setSelectedJob(null)}
           onSubmitSuccess={handleApplySuccess}
           addToast={addToast}
+          user={user}
         />
       )}
 

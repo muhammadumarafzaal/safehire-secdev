@@ -10,6 +10,7 @@ import AuditDrawer from './components/AuditDrawer';
 import Toast from './components/Toast';
 import { DEMO_USERS } from './data/demoUsers';
 import { INITIAL_OPPORTUNITIES } from './data/opportunitiesData';
+import { clearAuthSession, api } from './services/api';
 
 export default function App() {
   const [currentPage, setCurrentPage] = useState('home'); // 'home' | 'login' | 'dashboard' | 'post-job' | 'browse-jobs'
@@ -50,10 +51,24 @@ export default function App() {
     window.scrollTo(0, 0);
   }, [currentPage]);
 
+  // Activity 6: Fetch live opportunities from backend on mount
+  useEffect(() => {
+    api.getOpportunities()
+      .then(data => {
+        if (Array.isArray(data) && data.length > 0) {
+          setOpportunities(data);
+        }
+      })
+      .catch(err => {
+        console.warn('Backend unavailable, using initial catalog:', err.message);
+      });
+  }, []);
+
   const handleLogout = () => {
+    clearAuthSession();
     setUser(null);
     setCurrentPage('login');
-    addToast('Signed out successfully. Session credentials purged.', 'info');
+    addToast('Signed out successfully. Session credentials and temporary state purged.', 'info');
   };
 
   return (

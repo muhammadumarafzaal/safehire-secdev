@@ -1,11 +1,13 @@
 import React from 'react';
 import { UserCheck, LogOut, KeyRound, Shield } from 'lucide-react';
+import { clearAuthSession } from '../services/api';
 
 export default function Navbar({ currentPage, setCurrentPage, user, setUser, addToast }) {
   const handleLogout = () => {
+    clearAuthSession();
     setUser(null);
     setCurrentPage('login');
-    addToast('Signed out of session. Session state cleared.', 'info');
+    addToast('Signed out of session. Session state and temporary storage purged.', 'info');
   };
 
   const isOfficer = user?.role === 'Placement Officer';

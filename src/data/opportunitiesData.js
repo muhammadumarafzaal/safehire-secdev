@@ -155,6 +155,22 @@ export function sanitizeInput(str) {
 }
 
 /**
+ * Activity 5 — Task 2: Explicit HTML Entity Escaper for Safe Rendering
+ * Converts dangerous HTML characters into inert HTML entities
+ */
+export function escapeHtml(str) {
+  if (!str || typeof str !== 'string') return '';
+  const htmlEntities = {
+    '&': '&amp;',
+    '<': '&lt;',
+    '>': '&gt;',
+    '"': '&quot;',
+    "'": '&#039;'
+  };
+  return str.replace(/[&<>"']/g, char => htmlEntities[char]);
+}
+
+/**
  * Validates search query string for safe exploration (Module 2)
  */
 export function validateSearchQuery(query) {
@@ -183,43 +199,72 @@ export function validateSearchQuery(query) {
 }
 
 /**
- * Validates new opportunity form submission (Module 1)
+ * Activity 5 — Task 1: Comprehensive Secure Input Validation (Module 1)
+ * Enforces mandatory field checks, length limits, trimming, and expected formats
  */
 export function validateOpportunityForm(formData) {
   const errors = {};
 
-  if (!formData.title || formData.title.trim().length < 4) {
-    errors.title = 'Job title is required and must be at least 4 characters.';
-  } else if (/[<>]/.test(formData.title)) {
+  // 1. Title: mandatory, 4-80 chars, trimmed, no script or HTML tags
+  const title = (formData.title || '').trim();
+  if (!title) {
+    errors.title = 'Job title is a mandatory field and cannot be empty.';
+  } else if (title.length < 4) {
+    errors.title = 'Job title must be at least 4 characters in length.';
+  } else if (title.length > 80) {
+    errors.title = 'Job title exceeds maximum allowed limit of 80 characters.';
+  } else if (/[<>]/.test(title)) {
     errors.title = 'Job title cannot contain HTML or angle brackets.';
   }
 
-  if (!formData.company || formData.company.trim().length < 2) {
-    errors.company = 'Company name is required.';
+  // 2. Company: mandatory, 2-60 chars, trimmed
+  const company = (formData.company || '').trim();
+  if (!company) {
+    errors.company = 'Company name is a mandatory field and cannot be empty.';
+  } else if (company.length < 2) {
+    errors.company = 'Company name must be at least 2 characters.';
+  } else if (company.length > 60) {
+    errors.company = 'Company name exceeds maximum allowed limit of 60 characters.';
   }
 
+  // 3. Stipend: mandatory, numeric, PKR 30,000 to 500,000
   const stipendNum = Number(formData.stipendAmount);
-  if (!formData.stipendAmount || isNaN(stipendNum) || stipendNum <= 0) {
-    errors.stipendAmount = 'Please enter a valid monthly stipend in PKR.';
+  if (!formData.stipendAmount || isNaN(stipendNum)) {
+    errors.stipendAmount = 'Monthly stipend is required and must be a valid numeric amount.';
   } else if (stipendNum < 30000) {
     errors.stipendAmount = 'Stipend must be at least PKR 30,000 under the SafeHire Fair-Stipend SLA.';
+  } else if (stipendNum > 500000) {
+    errors.stipendAmount = 'Stipend cannot exceed maximum ceiling of PKR 500,000 / month.';
   }
 
+  // 4. CGPA: mandatory, numeric, 2.00 to 4.00
   const cgpaNum = Number(formData.minCgpa);
-  if (formData.minCgpa === '' || isNaN(cgpaNum)) {
-    errors.minCgpa = 'Minimum CGPA is required.';
+  if (formData.minCgpa === '' || formData.minCgpa === null || formData.minCgpa === undefined || isNaN(cgpaNum)) {
+    errors.minCgpa = 'Minimum CGPA cutoff is a mandatory requirement.';
   } else if (cgpaNum < 2.0 || cgpaNum > 4.0) {
-    errors.minCgpa = 'CGPA cutoff must be between 2.00 and 4.00.';
+    errors.minCgpa = 'CGPA cutoff must be a valid grade point average between 2.00 and 4.00.';
   }
 
-  if (!formData.description || formData.description.trim().length < 20) {
-    errors.description = 'Description must be at least 20 characters to ensure transparent job expectations.';
-  } else if (/<script/i.test(formData.description)) {
+  // 5. Description: mandatory, 20-1000 chars, trimmed, no script tags
+  const description = (formData.description || '').trim();
+  if (!description) {
+    errors.description = 'Job description is mandatory to ensure transparent expectations.';
+  } else if (description.length < 20) {
+    errors.description = 'Description must be at least 20 characters in length.';
+  } else if (description.length > 1000) {
+    errors.description = 'Description exceeds maximum allowed limit of 1000 characters.';
+  } else if (/<script/i.test(description)) {
     errors.description = 'Script tags are forbidden under application security policy.';
   }
 
-  if (!formData.tags || formData.tags.trim().length === 0) {
+  // 6. Skill Tags: mandatory, 2-100 chars, trimmed
+  const tags = (formData.tags || '').trim();
+  if (!tags) {
     errors.tags = 'At least one skill tag is required (e.g., Python, OWASP).';
+  } else if (tags.length < 2) {
+    errors.tags = 'Tags must be at least 2 characters.';
+  } else if (tags.length > 100) {
+    errors.tags = 'Tags string exceeds maximum allowed limit of 100 characters.';
   }
 
   return {

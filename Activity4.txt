@@ -1,0 +1,208 @@
+Development Activity 4 — Dependency Mapping and 
+Failure Analysis 
+Activity Objective 
+In this activity, you will analyze the architecture of your existing semester project and 
+identify dependencies between its components. 
+You will construct a dependency matrix to understand which components rely on other 
+components and investigate how the failure of one component could affect the rest of your 
+system. 
+Continue working on your existing semester project. Do not create a separate application. 
+No internet connection or backend server is required. You may use your current project 
+files, your proposed architecture, and the information you already know about your system. 
+ 
+Part 1 — Identify Your System Components 
+Review your semester project and identify at least 5 major components or modules. 
+Components may include frontend pages, backend services, databases, authentication 
+services, notification services, or other modules relevant to your architecture. 
+For example, a Provincial Complaint Management System might contain: 
+• 
+Citizen Portal 
+• 
+Department Dashboard 
+• 
+Authentication Service 
+• 
+Complaint Management Module 
+• 
+Complaint Database 
+• 
+Notification Service 
+Your Project: ______________________________________ 
+List your components below. 
+Symbol 
+Component Name 
+Main Responsibility 
+C1 
+__________________ __________________ 
+C2 
+__________________ __________________ 
+C3 
+__________________ __________________ 
+C4 
+__________________ __________________ 
+C5 
+__________________ __________________ 
+C6 (optional) __________________ __________________ 
+Use short, consistent symbols such as C1, C2, C3, and so on. Use the same component order 
+throughout the activity. 
+Part 2 — Identify Direct Dependencies 
+For each component, determine whether it depends on another component to perform its 
+required function. 
+A dependency exists when one component requires another component to perform a 
+particular task. 
+For example: 
+• 
+The Citizen Portal depends on the Complaint Management Module to submit 
+complaints. 
+• 
+The Complaint Management Module depends on the Complaint Database to store 
+complaints. 
+• 
+The Notification Service may depend on the Complaint Database to retrieve 
+complaint information. 
+Do not assume that two components depend on each other merely because they communicate. 
+Identify which component requires the other to perform its function. 
+Complete the table. 
+Component Directly Depends On 
+Reason 
+C1 
+__________________ __________________ 
+C2 
+__________________ __________________ 
+C3 
+__________________ __________________ 
+C4 
+__________________ __________________ 
+C5 
+__________________ __________________ 
+C6 (optional) __________________ __________________ 
+Part 3 — Construct the Dependency Matrix 
+Create a square matrix using the components identified in Part 1. 
+Rules: 
+• 
+Rows represent the components that depend on other components. 
+• 
+Columns represent the components on which they depend. 
+• 
+Write 1 if a direct dependency exists. 
+• 
+Write 0 if no direct dependency exists. 
+• 
+Write 0 on the diagonal because a component does not directly depend on itself in this 
+model. 
+Use the same component order for both rows and columns. 
+Row / Column C1 C2 C3 C4 C5 C6 (optional) 
+C1 
+0 ___ ___ ___ ___ 
+___ 
+C2 
+___ 
+0 ___ ___ ___ 
+___ 
+C3 
+___ ___ 
+0 ___ ___ 
+___ 
+C4 
+___ ___ ___ 
+0 ___ 
+___ 
+C5 
+___ ___ ___ ___ 
+0 
+___ 
+C6 (optional) ___ ___ ___ ___ ___ 
+0 
+If your project has five components, complete only the first five rows and columns. 
+Important: If C1 depends on C2, enter 1 in row C1, column C2. Do not reverse the 
+direction. 
+Part 4 — Analyze Component Failures 
+Now assume that a component becomes unavailable or fails to perform its intended function. 
+Select two components from your matrix and analyze the consequences of their failure. 
+Failure Scenario 1 
+Component that fails: ______________________________ 
+Which components depend directly on it? 
+ 
+Which additional components could be affected through indirect dependencies? 
+ 
+Which system functions would be disrupted or degraded? 
+ 
+Failure Scenario 2 
+Component that fails: ______________________________ 
+Which components depend directly on it? 
+ 
+Which additional components could be affected through indirect dependencies? 
+ 
+Which system functions would be disrupted or degraded? 
+ 
+Remember that a dependency does not always mean the entire system will stop working. 
+Some components may continue to operate with reduced functionality. 
+Part 5 — Identify a Critical Component 
+Review your matrix and identify the component that appears most critical because other 
+components depend on it. 
+Selected Component: ______________________________ 
+Which components depend directly on it? 
+ 
+Why could its failure have a significant impact on your project? 
+ 
+If no single component clearly stands out, explain which component you would prioritize for 
+failure analysis and why. 
+Part 6 — Propose a Failure-Handling Strategy 
+For one of the failure scenarios from Part 4, propose a practical way to reduce its impact. 
+Possible strategies include: 
+• 
+Backup or redundant components 
+• 
+Failover to an alternative service 
+• 
+Queuing requests for later processing 
+• 
+Allowing unaffected functions to continue 
+• 
+Showing a safe and informative error message 
+• 
+Monitoring and alerting 
+• 
+Recovering data from a backup 
+Component that may fail: ___________________________ 
+Proposed strategy: 
+ 
+How would this strategy reduce the impact of the failure? 
+ 
+Would the entire system need to stop, or could some functions continue? Explain 
+briefly. 
+ 
+Part 7 — Draw a Dependency Graph 
+Draw a simple directed graph representing at least 5 components from your matrix. 
+• 
+Each component should be represented by a labelled node. 
+• 
+Draw an arrow from a component to the component on which it depends. 
+• 
+Ensure the graph matches your dependency matrix. 
+For example: 
+Citizen Portal → Complaint Module → Complaint Database 
+Your graph must represent your own semester project, not the example above. 
+Draw your graph below or create it using a drawing tool available on your computer. 
+Submission Requirements 
+Submit the following: 
+1. List of system components and their responsibilities. 
+2. Direct dependency table. 
+3. Completed dependency matrix. 
+4. Analysis of two component-failure scenarios. 
+5. Identification of a critical component. 
+6. One proposed failure-handling strategy. 
+7. Dependency graph. 
+Final Reflection 
+Answer in two or three sentences: 
+How has dependency mapping helped you understand the reliability and security of 
+your own software system? 
+ 
+ 
+Important Reminder 
+A dependency matrix represents direct dependencies. To analyze cascading failures, you 
+must also follow the dependency paths to determine which other components might be 
+affected indirectly. 
+The matrix is a simplified model of your architecture. Your conclusions should be based on 
+the actual responsibilities and dependencies of your project components. 
+ 
