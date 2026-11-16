@@ -1,11 +1,11 @@
 # Dockerfile for SafeHire Backend & Full-Stack Deployment
-FROM node:20-alpine
+FROM node:20-slim
 
 WORKDIR /app
 
 # Install dependencies
 COPY package*.json ./
-RUN npm ci --only=production
+RUN npm install --omit=dev
 
 # Copy application source code
 COPY . .
@@ -21,3 +21,4 @@ ENV PORT=5000
 
 # Start Express API Server
 CMD ["node", "server/server.js"]
+
