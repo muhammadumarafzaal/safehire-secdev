@@ -8,7 +8,7 @@
 > **Live Frontend Showcase:** [https://safehire-secdev.vercel.app/](https://safehire-secdev.vercel.app/)  
 > **GitHub Repository:** [https://github.com/muhammadumarafzaal/safehire-secdev](https://github.com/muhammadumarafzaal/safehire-secdev)
 
-[![CI/CD Pages Deployment](https://github.com/muhammadumarafzaal/safehire-secdev/actions/workflows/deploy.yml/badge.svg)](https://github.com/muhammadumarafzaal/safehire-secdev/actions)
+[![CI Build & Security Verification](https://github.com/muhammadumarafzaal/safehire-secdev/actions/workflows/deploy.yml/badge.svg)](https://github.com/muhammadumarafzaal/safehire-secdev/actions)
 [![Backend Tests](https://img.shields.io/badge/Security%20%26%20Integration%20Tests-43%2F43%20Passed-brightgreen)](./server/test_backend.js)
 [![OWASP Top 10](https://img.shields.io/badge/Security-OWASP%20Hardened-emerald)](#-security-architecture--final-activity-8-hardening)
 [![Database](https://img.shields.io/badge/Database-SQLite3%20(7%20Tables)-blue)](#-database-schema--backup-artifacts)

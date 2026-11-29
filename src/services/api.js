@@ -14,6 +14,19 @@ import { DEMO_USERS, INITIAL_VERIFICATION_QUEUE, INITIAL_COMPANY_VETTING } from 
 const API_BASE_URL = import.meta.env.VITE_API_URL || '/api';
 const TOKEN_STORAGE_KEY = 'safehire_jwt_token';
 
+// Detect static-only public hosting (e.g. Vercel / GitHub Pages) when no VITE_API_URL backend is configured
+const IS_STATIC_DEMO_ONLY =
+  typeof window !== 'undefined' &&
+  !import.meta.env.VITE_API_URL &&
+  /\.(vercel\.app|github\.io)$/i.test(window.location.hostname);
+
+function makeOfflineError(message = 'Backend server is running in static offline mode.') {
+  const err = new Error(message);
+  err.isNetworkOffline = true;
+  err.isApiError = false;
+  return err;
+}
+
 // Memory / Session storage for JWT token only (no passwords stored in browser storage)
 let inMemoryJwtToken = sessionStorage.getItem(TOKEN_STORAGE_KEY) || null;
 
@@ -37,6 +50,10 @@ export const clearAuthSession = () => {
  * Standard HTTP Fetch Wrapper with Authentication & Error Classification
  */
 async function fetchWithAuth(endpoint, options = {}) {
+  if (IS_STATIC_DEMO_ONLY) {
+    throw makeOfflineError();
+  }
+
   const headers = {
     'Content-Type': 'application/json',
     ...(options.headers || {})
@@ -53,20 +70,15 @@ async function fetchWithAuth(endpoint, options = {}) {
       headers
     });
   } catch (networkErr) {
-    const offlineErr = new Error('Backend server is unreachable (offline mode).');
-    offlineErr.isNetworkOffline = true;
-    offlineErr.isApiError = false;
-    throw offlineErr;
+    throw makeOfflineError('Backend server is unreachable (offline mode).');
   }
 
   const contentType = response.headers.get('content-type') || '';
   if (!contentType.includes('application/json')) {
+    // Non-JSON responses (e.g., static CDN 404 text/html or proxy 502) indicate backend API is absent
     const text = await response.text();
-    // Static hosts (GitHub Pages / Vite without backend) return HTML 404 or 502 proxy errors
-    const err = new Error(text || `Backend unavailable (HTTP ${response.status})`);
+    const err = makeOfflineError(text || `Backend unavailable (HTTP ${response.status})`);
     err.status = response.status;
-    err.isNetworkOffline = response.status >= 502 || text.includes('<!DOCTYPE') || text.includes('<html') || text === '';
-    err.isApiError = !err.isNetworkOffline;
     throw err;
   }
 
@@ -210,7 +222,41 @@ export const api = {
       return res.data;
     } catch (err) {
       if (err.isApiError) throw err;
-      return [];
+      const app101 = {
+        id: 'APP-101',
+        jobId: 'JOB-01',
+        jobTitle: 'Junior Cloud & AppSec Intern',
+        company: 'Systems Limited',
+        studentId: 'user-student-01',
+        studentName: 'Muhammad Umar Afzaal',
+        studentEmail: 'm.•••••@nu.edu.pk',
+        rollNo: '23F-3106',
+        notes: 'Applying with verified FAST-NUCES academic credentials. Familiar with OWASP Top 10.',
+        resumeFileName: 'Umar_Afzaal_Resume.pdf',
+        resumeFileSize: 184320,
+        status: 'interview_offered',
+        contactRevealed: false,
+        appliedAt: '2026-10-04'
+      };
+      const app102 = {
+        id: 'APP-102',
+        jobId: 'JOB-02',
+        jobTitle: 'Full-Stack Developer Intern',
+        company: 'Afiniti Pakistan',
+        studentId: 'user-student-02',
+        studentName: 'Musa Rehan',
+        studentEmail: 'm.•••••@nu.edu.pk',
+        rollNo: '23F-3093',
+        notes: 'Experienced with secure FastAPI services, JWT authentication, and React interfaces.',
+        resumeFileName: 'Musa_Rehan_CV.pdf',
+        resumeFileSize: 198400,
+        status: 'submitted',
+        contactRevealed: false,
+        appliedAt: '2026-10-05'
+      };
+      if (inMemoryJwtToken && inMemoryJwtToken.startsWith('mock_jwt_student2_')) return [app102];
+      if (inMemoryJwtToken && inMemoryJwtToken.startsWith('mock_jwt_student_')) return [{ ...app101, studentEmail: 'm.umar@nu.edu.pk' }];
+      return [app101, app102];
     }
   },
 
@@ -249,6 +295,12 @@ export const api = {
       return res.data;
     } catch (err) {
       if (err.isApiError) throw err;
+      if (inMemoryJwtToken && inMemoryJwtToken.startsWith('mock_jwt_student2_')) {
+        return INITIAL_VERIFICATION_QUEUE.filter(v => v.rollNo === '23F-3093');
+      }
+      if (inMemoryJwtToken && inMemoryJwtToken.startsWith('mock_jwt_student_')) {
+        return INITIAL_VERIFICATION_QUEUE.filter(v => v.rollNo === '23F-3106');
+      }
       return INITIAL_VERIFICATION_QUEUE;
     }
   },
@@ -285,7 +337,10 @@ export const api = {
       return res.data;
     } catch (err) {
       if (err.isApiError) throw err;
-      return [];
+      return [
+        { id: 1, blockHash: '0x8F22A', action: 'TRANSCRIPT_CRYPTOGRAPHICALLY_SIGNED', performedBy: 'Dr. Tariq Mahmood', role: 'placement_officer', targetId: 'REQ-3106', details: 'Signed transcript for Muhammad Umar Afzaal (23F-3106)', timestamp: '2026-09-30 16:42:10' },
+        { id: 2, blockHash: '0xDM-MASK-001', action: 'DATA_MINIMIZATION_MASK_ENFORCED', performedBy: 'SafeHire Security Guardrail', role: 'system', targetId: 'APP-101', details: 'Candidate contact PII masked pending mutual consent', timestamp: '2026-10-05 11:20:04' }
+      ];
     }
   }
 };
