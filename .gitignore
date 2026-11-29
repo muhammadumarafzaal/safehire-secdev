@@ -25,3 +25,7 @@ lerna-debug.log*
 .env
 .env.*
 !.env.example
+
+# Python venv & temporary browser test profiles
+.venv/
+.chrome-tmp-profile/

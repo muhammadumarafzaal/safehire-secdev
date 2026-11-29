@@ -1,6 +1,6 @@
 /**
  * SafeHire Central Opportunities Store & Validation Utilities
- * Parallel Module Development Data Layer (Activity 3)
+ * Parallel Module Development Data Layer (Activities 3, 5, 6 & Final Activity 8)
  * Module 1 Lead: Muhammad Umar Afzaal (23F-3106)
  * Module 2 Lead: Musa Rehan (23F-3093)
  */
@@ -143,20 +143,26 @@ export const WORK_MODES = [
   { id: 'remote', label: 'Remote' }
 ];
 
+export function containsUnsafeHtml(str) {
+  if (!str || typeof str !== 'string') return false;
+  return /<[^>]*>|javascript:|on\w+\s*=/i.test(str);
+}
+
 /**
  * Security validation: Sanitizes input to neutralize XSS and script injection
  */
 export function sanitizeInput(str) {
   if (!str) return '';
-  return str
+  return String(str)
     .replace(/<script\b[^<]*(?:(?!<\/script>)<[^<]*)*<\/script>/gi, '')
+    .replace(/on\w+\s*=\s*(['"]).*?\1/gi, '')
+    .replace(/javascript:/gi, '')
     .replace(/[<>]/g, '')
     .trim();
 }
 
 /**
  * Activity 5 — Task 2: Explicit HTML Entity Escaper for Safe Rendering
- * Converts dangerous HTML characters into inert HTML entities
  */
 export function escapeHtml(str) {
   if (!str || typeof str !== 'string') return '';
@@ -175,7 +181,7 @@ export function escapeHtml(str) {
  */
 export function validateSearchQuery(query) {
   if (!query) return { isValid: true, sanitized: '', warning: null };
-  
+
   if (query.length > 50) {
     return {
       isValid: false,
@@ -184,7 +190,6 @@ export function validateSearchQuery(query) {
     };
   }
 
-  // Detect script or injection patterns
   const dangerousPattern = /[<>{}\\]/g;
   if (dangerousPattern.test(query)) {
     const cleaned = query.replace(dangerousPattern, '');
@@ -199,13 +204,12 @@ export function validateSearchQuery(query) {
 }
 
 /**
- * Activity 5 — Task 1: Comprehensive Secure Input Validation (Module 1)
- * Enforces mandatory field checks, length limits, trimming, and expected formats
+ * Activity 5 — Task 1 & Activity 8: Comprehensive Secure Input Validation (Module 1)
  */
 export function validateOpportunityForm(formData) {
   const errors = {};
 
-  // 1. Title: mandatory, 4-80 chars, trimmed, no script or HTML tags
+  // 1. Title: mandatory, 4-80 chars, trimmed, no HTML/XSS
   const title = (formData.title || '').trim();
   if (!title) {
     errors.title = 'Job title is a mandatory field and cannot be empty.';
@@ -213,11 +217,11 @@ export function validateOpportunityForm(formData) {
     errors.title = 'Job title must be at least 4 characters in length.';
   } else if (title.length > 80) {
     errors.title = 'Job title exceeds maximum allowed limit of 80 characters.';
-  } else if (/[<>]/.test(title)) {
-    errors.title = 'Job title cannot contain HTML or angle brackets.';
+  } else if (containsUnsafeHtml(title) || /[<>]/.test(title)) {
+    errors.title = 'Job title cannot contain HTML tags, event handlers, or angle brackets.';
   }
 
-  // 2. Company: mandatory, 2-60 chars, trimmed
+  // 2. Company: mandatory, 2-60 chars, trimmed, no HTML/XSS
   const company = (formData.company || '').trim();
   if (!company) {
     errors.company = 'Company name is a mandatory field and cannot be empty.';
@@ -225,6 +229,8 @@ export function validateOpportunityForm(formData) {
     errors.company = 'Company name must be at least 2 characters.';
   } else if (company.length > 60) {
     errors.company = 'Company name exceeds maximum allowed limit of 60 characters.';
+  } else if (containsUnsafeHtml(company) || /[<>]/.test(company)) {
+    errors.company = 'Company name cannot contain HTML tags or angle brackets.';
   }
 
   // 3. Stipend: mandatory, numeric, PKR 30,000 to 500,000
@@ -245,7 +251,7 @@ export function validateOpportunityForm(formData) {
     errors.minCgpa = 'CGPA cutoff must be a valid grade point average between 2.00 and 4.00.';
   }
 
-  // 5. Description: mandatory, 20-1000 chars, trimmed, no script tags
+  // 5. Description: mandatory, 20-1000 chars, trimmed, no HTML/script/event handlers
   const description = (formData.description || '').trim();
   if (!description) {
     errors.description = 'Job description is mandatory to ensure transparent expectations.';
@@ -253,18 +259,20 @@ export function validateOpportunityForm(formData) {
     errors.description = 'Description must be at least 20 characters in length.';
   } else if (description.length > 1000) {
     errors.description = 'Description exceeds maximum allowed limit of 1000 characters.';
-  } else if (/<script/i.test(description)) {
-    errors.description = 'Script tags are forbidden under application security policy.';
+  } else if (containsUnsafeHtml(description) || /[<>]/.test(description)) {
+    errors.description = 'HTML tags, <script> blocks, and event handlers (e.g. onerror) are forbidden.';
   }
 
-  // 6. Skill Tags: mandatory, 2-100 chars, trimmed
-  const tags = (formData.tags || '').trim();
+  // 6. Skill Tags: mandatory, 2-100 chars, trimmed, no HTML/XSS
+  const tags = Array.isArray(formData.tags) ? formData.tags.join(', ') : (formData.tags || '').trim();
   if (!tags) {
     errors.tags = 'At least one skill tag is required (e.g., Python, OWASP).';
   } else if (tags.length < 2) {
     errors.tags = 'Tags must be at least 2 characters.';
   } else if (tags.length > 100) {
     errors.tags = 'Tags string exceeds maximum allowed limit of 100 characters.';
+  } else if (containsUnsafeHtml(tags) || /[<>]/.test(tags)) {
+    errors.tags = 'Skill tags cannot contain HTML tags or angle brackets.';
   }
 
   return {
@@ -274,7 +282,7 @@ export function validateOpportunityForm(formData) {
 }
 
 /**
- * Generates tamper-evident cryptographic verification digest for newly posted opportunities
+ * Generates tamper-evident cryptographic verification digest for offline static previews
  */
 export function generateOpportunityDigest(title, company) {
   const seed = `${title}:${company}:${Date.now()}`;
@@ -286,7 +294,7 @@ export function generateOpportunityDigest(title, company) {
   }
   const hexPart = Math.abs(hash).toString(16).toUpperCase().padStart(6, '0');
   const randomHex = Array.from({ length: 16 }, () => Math.floor(Math.random() * 16).toString(16)).join('');
-  
+
   return {
     digestId: `0xVER-${hexPart.substring(0, 4)}`,
     fullSha256: `sha256:4a${randomHex}892f`

@@ -15,10 +15,10 @@ export default function HomePage({ setCurrentPage, onOpenAudit, user, opportunit
           <div style={{ maxWidth: '840px' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '16px', flexWrap: 'wrap' }}>
               <span className="label-caps" style={{ color: 'var(--emerald)' }}>
-                SSD Activity 3: Parallel Module Integration
+                Full-Stack Secure Recruitment Portal
               </span>
-              <StatusChip variant="mint">2 Functional Modules Integrated</StatusChip>
-              <StatusChip variant="saffron">{opportunitiesCount} Active Requisitions</StatusChip>
+              <StatusChip variant="mint">Modules 1 &amp; 2 Integrated</StatusChip>
+              <StatusChip variant="saffron">{opportunitiesCount} Verified Requisitions</StatusChip>
             </div>
 
             <h1 className="title-display" style={{ marginBottom: '20px', color: 'var(--ink)' }}>

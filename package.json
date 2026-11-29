@@ -9,6 +9,7 @@
     "preview": "vite preview",
     "server": "node server/server.js",
     "server:seed": "node server/seed.js",
+    "server:backup": "node server/export_backup.js",
     "test:server": "node server/test_backend.js",
     "test": "node server/test_backend.js",
     "start": "node server/server.js"

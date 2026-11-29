@@ -1,43 +1,28 @@
-import React, { useState } from 'react';
-import { 
-  Search, 
-  Filter, 
-  ShieldCheck, 
-  Building2, 
-  MapPin, 
-  DollarSign, 
-  Tag, 
-  ExternalLink, 
-  CheckCircle2, 
-  AlertTriangle, 
-  Bookmark, 
-  BookmarkCheck, 
-  X, 
-  Sparkles, 
-  ArrowRight,
-  GraduationCap,
-  Layers,
-  Key
+import React, { useState, useEffect } from 'react';
+import {
+  Search,
+  ShieldCheck,
+  MapPin,
+  CheckCircle2,
+  AlertTriangle,
+  Bookmark,
+  BookmarkCheck,
+  X,
+  ArrowRight
 } from 'lucide-react';
 import StatusChip from '../components/StatusChip';
+import ApplicationModal from '../components/ApplicationModal';
+import AccessDeniedModal from '../components/AccessDeniedModal';
 import { CATEGORIES, WORK_MODES, validateSearchQuery } from '../data/opportunitiesData';
+import { api } from '../services/api';
 
 /**
- * Development Activity 3 — Module 2
+ * Module 2: Browse, Search & Apply to Verified Opportunities
  * Lead Developer: Musa Rehan (23F-3093)
- * Module Name: Browse & Search Verified Opportunities
- *
- * Responsibilities:
- * - Dynamic Verified Opportunity Explorer & Filter Engine
- * - Search Query Validation, Sanitization & Length Guardrail
- * - Multi-criteria Filtering (Domain, Work Mode, Min Stipend)
- * - Interactive Opportunity Verification Inspection Modal
- * - Express Bookmark / Application State Machine
- * - Real-time Result Counter & Empty State Recovery
  */
-export default function BrowseOpportunitiesModule({ 
-  opportunities = [], 
-  setCurrentPage, 
+export default function BrowseOpportunitiesModule({
+  opportunities = [],
+  setCurrentPage,
   addToast,
   user
 }) {
@@ -46,10 +31,29 @@ export default function BrowseOpportunitiesModule({
   const [selectedMode, setSelectedMode] = useState('all');
   const [minStipendFilter, setMinStipendFilter] = useState('0');
   const [bookmarkedIds, setBookmarkedIds] = useState(new Set(['JOB-01']));
+  const [appliedJobIds, setAppliedJobIds] = useState(new Set());
   const [selectedInspectionJob, setSelectedInspectionJob] = useState(null);
+  const [applyModalJob, setApplyModalJob] = useState(null);
+  const [isAccessDeniedOpen, setIsAccessDeniedOpen] = useState(false);
+  const [denialDetails, setDenialDetails] = useState(null);
   const [searchWarning, setSearchWarning] = useState(null);
 
-  // Search input change handler with Validation Rule (Part 3 - Step 3)
+  const isOfficer = user?.role === 'Placement Officer' || user?.roleKey === 'placement_officer';
+
+  useEffect(() => {
+    if (!user || isOfficer) {
+      setAppliedJobIds(new Set());
+      return;
+    }
+    api.getApplications()
+      .then(apps => {
+        if (Array.isArray(apps)) {
+          setAppliedJobIds(new Set(apps.map(a => a.jobId)));
+        }
+      })
+      .catch(() => {});
+  }, [user, isOfficer]);
+
   const handleSearchChange = (value) => {
     const valResult = validateSearchQuery(value);
     setSearchQuery(valResult.sanitized);
@@ -80,24 +84,49 @@ export default function BrowseOpportunitiesModule({
     });
   };
 
-  // Filter pipeline (Part 3 - Step 4 JavaScript interaction)
+  const handleOpenApply = (job) => {
+    if (!user) {
+      if (addToast) addToast('Authentication Required: Please sign in as a Student to apply.', 'warning');
+      setSelectedInspectionJob(null);
+      setCurrentPage('login');
+      return;
+    }
+
+    if (isOfficer) {
+      setSelectedInspectionJob(null);
+      setDenialDetails({
+        action: 'submitStudentApplication',
+        requiredRole: 'Student Job Seeker',
+        currentRole: user.role || 'Placement Officer',
+        actor: user.name,
+        securityConcept: 'Separation of Duties & Role-Based Access Control',
+        reason: 'Placement Officers oversee transcript verification and employer vetting. Submitting candidate job applications is restricted strictly to Student Job Seekers.'
+      });
+      setIsAccessDeniedOpen(true);
+      if (addToast) addToast('403 Forbidden: Only Students can submit candidate applications.', 'danger');
+      return;
+    }
+
+    setSelectedInspectionJob(null);
+    setApplyModalJob(job);
+  };
+
+  const handleApplicationSuccess = (job) => {
+    setApplyModalJob(null);
+    setAppliedJobIds(prev => new Set([...prev, job.id]));
+  };
+
   const filteredOpportunities = opportunities.filter(job => {
-    // 1. Text Search matching title, company, description, or tags
     const q = searchQuery.toLowerCase().trim();
     const matchesSearch = !q || (
       job.title.toLowerCase().includes(q) ||
       job.company.toLowerCase().includes(q) ||
       job.description.toLowerCase().includes(q) ||
-      job.tags.some(t => t.toLowerCase().includes(q))
+      (job.tags || []).some(t => t.toLowerCase().includes(q))
     );
 
-    // 2. Category matching
     const matchesCategory = selectedCategory === 'all' || job.category === selectedCategory;
-
-    // 3. Work Mode matching
     const matchesMode = selectedMode === 'all' || job.mode === selectedMode;
-
-    // 4. Minimum Stipend
     const minStipendNum = Number(minStipendFilter);
     const matchesStipend = !minStipendNum || (job.stipendAmount && job.stipendAmount >= minStipendNum);
 
@@ -108,10 +137,10 @@ export default function BrowseOpportunitiesModule({
     <div style={{ padding: '40px 0 64px' }}>
       <div className="container">
 
-        {/* Module Header & Group Member Metadata */}
-        <div style={{ 
-          marginBottom: '32px', 
-          paddingBottom: '24px', 
+        {/* Module Header */}
+        <div style={{
+          marginBottom: '32px',
+          paddingBottom: '24px',
           borderBottom: '1px solid var(--line)',
           display: 'flex',
           justifyContent: 'space-between',
@@ -120,24 +149,24 @@ export default function BrowseOpportunitiesModule({
           gap: '20px'
         }}>
           <div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '8px' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '8px', flexWrap: 'wrap' }}>
               <span className="label-caps" style={{ color: 'var(--emerald)' }}>
-                SSD Activity 3 — Module 2
+                Module 2 &bull; Verified Catalog &amp; Applications
               </span>
-              <StatusChip variant="mint">Developed by Musa Rehan (23F-3093)</StatusChip>
-              <StatusChip variant="neutral">Verified Catalog Explorer</StatusChip>
+              <StatusChip variant="mint">Lead: Musa Rehan (23F-3093)</StatusChip>
+              <StatusChip variant="neutral">Integrated with /api/applications</StatusChip>
             </div>
-            
+
             <h1 className="title-display" style={{ fontSize: '32px', marginBottom: '8px', color: 'var(--ink)' }}>
               Browse &amp; Search Verified Opportunities
             </h1>
             <p className="body-text" style={{ maxWidth: '740px' }}>
-              Explore cryptographically vetted employer requisitions. Filter across technical specialties, inspect institutional audit proofs, verify Fair-Stipend SLAs, and evaluate candidate academic eligibility.
+              Explore cryptographically vetted employer requisitions. Filter across technical specialties, inspect institutional audit proofs, verify Fair-Stipend SLAs, and submit validated applications directly to the backend database.
             </p>
           </div>
 
           <div style={{ display: 'flex', gap: '10px', alignItems: 'center', flexWrap: 'wrap' }}>
-            <button 
+            <button
               type="button"
               className="btn btn-primary btn-sm"
               onClick={() => setCurrentPage('post-job')}
@@ -157,15 +186,13 @@ export default function BrowseOpportunitiesModule({
           padding: '24px',
           marginBottom: '32px'
         }}>
-          
-          {/* Top Search Bar */}
           <div style={{ position: 'relative', marginBottom: '16px' }}>
-            <Search 
-              size={18} 
-              color="var(--ink-muted)" 
-              style={{ position: 'absolute', left: '14px', top: '50%', transform: 'translateY(-50%)' }} 
+            <Search
+              size={18}
+              color="var(--ink-muted)"
+              style={{ position: 'absolute', left: '14px', top: '50%', transform: 'translateY(-50%)' }}
             />
-            <input 
+            <input
               type="text"
               placeholder="Search by role title, corporate employer, or security tech tags (e.g. AppSec, OWASP, Python)..."
               value={searchQuery}
@@ -181,7 +208,7 @@ export default function BrowseOpportunitiesModule({
               }}
             />
             {searchQuery && (
-              <button 
+              <button
                 onClick={() => setSearchQuery('')}
                 style={{
                   position: 'absolute',
@@ -202,8 +229,7 @@ export default function BrowseOpportunitiesModule({
             )}
           </div>
 
-          {/* Activity 5 Task 2: Quick XSS Test Trigger for Search */}
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '14px', fontSize: 'var(--text-xs)' }}>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '14px', fontSize: 'var(--text-xs)', flexWrap: 'wrap', gap: '8px' }}>
             <span style={{ color: 'var(--ink-muted)' }}>
               Search inputs are sanitized client-side and parameterized backend-side to neutralize XSS &amp; SQLi.
             </span>
@@ -216,7 +242,6 @@ export default function BrowseOpportunitiesModule({
             </button>
           </div>
 
-          {/* Search Validation Feedback Warning */}
           {searchWarning && (
             <div style={{
               display: 'flex',
@@ -235,10 +260,7 @@ export default function BrowseOpportunitiesModule({
             </div>
           )}
 
-          {/* Filter Pills Grid */}
           <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 2fr) minmax(0, 1.2fr) minmax(0, 1fr)', gap: '20px', alignItems: 'center' }}>
-            
-            {/* Category Filter Pills */}
             <div>
               <span className="label-caps" style={{ display: 'block', marginBottom: '8px' }}>
                 Technical Specialty
@@ -257,8 +279,7 @@ export default function BrowseOpportunitiesModule({
                       backgroundColor: selectedCategory === cat.id ? 'var(--pine)' : 'var(--surface)',
                       color: selectedCategory === cat.id ? '#FFFFFF' : 'var(--ink)',
                       cursor: 'pointer',
-                      fontWeight: selectedCategory === cat.id ? 600 : 400,
-                      transition: 'all 0.15s ease'
+                      fontWeight: selectedCategory === cat.id ? 600 : 400
                     }}
                   >
                     {cat.label}
@@ -267,7 +288,6 @@ export default function BrowseOpportunitiesModule({
               </div>
             </div>
 
-            {/* Mode Filter Pills */}
             <div>
               <span className="label-caps" style={{ display: 'block', marginBottom: '8px' }}>
                 Work Mode
@@ -286,8 +306,7 @@ export default function BrowseOpportunitiesModule({
                       backgroundColor: selectedMode === m.id ? 'var(--mint)' : 'var(--surface)',
                       color: selectedMode === m.id ? 'var(--pine)' : 'var(--ink)',
                       cursor: 'pointer',
-                      fontWeight: selectedMode === m.id ? 600 : 400,
-                      transition: 'all 0.15s ease'
+                      fontWeight: selectedMode === m.id ? 600 : 400
                     }}
                   >
                     {m.label}
@@ -296,7 +315,6 @@ export default function BrowseOpportunitiesModule({
               </div>
             </div>
 
-            {/* Min Stipend Filter Dropdown */}
             <div>
               <span className="label-caps" style={{ display: 'block', marginBottom: '8px' }}>
                 Minimum Stipend SLA
@@ -320,13 +338,11 @@ export default function BrowseOpportunitiesModule({
                 <option value="65000">&ge; PKR 65,000 / mo</option>
               </select>
             </div>
-
           </div>
 
-          {/* Results Summary Bar (Part 3 - Step 5 Feedback) */}
-          <div style={{ 
-            marginTop: '16px', 
-            paddingTop: '12px', 
+          <div style={{
+            marginTop: '16px',
+            paddingTop: '12px',
             borderTop: '1px solid var(--line)',
             display: 'flex',
             justifyContent: 'space-between',
@@ -359,10 +375,9 @@ export default function BrowseOpportunitiesModule({
               </button>
             )}
           </div>
-
         </div>
 
-        {/* Empty Search State Feedback */}
+        {/* Empty State */}
         {filteredOpportunities.length === 0 && (
           <div style={{
             backgroundColor: 'var(--surface)',
@@ -380,7 +395,7 @@ export default function BrowseOpportunitiesModule({
             <p style={{ fontSize: 'var(--text-sm)', color: 'var(--ink-muted)', marginBottom: '20px' }}>
               No active listings found for query "<strong>{searchQuery}</strong>". Try clearing your keyword or resetting category/mode filters.
             </p>
-            <button 
+            <button
               className="btn btn-secondary btn-sm"
               onClick={handleClearFilters}
             >
@@ -389,15 +404,16 @@ export default function BrowseOpportunitiesModule({
           </div>
         )}
 
-        {/* Opportunity Grid Layout (Part 3 - Step 6 Data Display) */}
+        {/* Opportunity Grid */}
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(340px, 1fr))', gap: '20px' }}>
           {filteredOpportunities.map((job) => {
             const isBookmarked = bookmarkedIds.has(job.id);
+            const isApplied = appliedJobIds.has(job.id);
             const userCgpa = Number(user?.cgpa || 3.78);
             const isCgpaEligible = !job.minCgpa || userCgpa >= job.minCgpa;
 
             return (
-              <div 
+              <div
                 key={job.id}
                 style={{
                   backgroundColor: 'var(--surface)',
@@ -406,19 +422,18 @@ export default function BrowseOpportunitiesModule({
                   padding: '24px',
                   display: 'flex',
                   flexDirection: 'column',
-                  justifyContent: 'space-between',
-                  transition: 'border-color 0.15s ease, box-shadow 0.15s ease'
+                  justifyContent: 'space-between'
                 }}
               >
                 <div>
-                  {/* Card Header */}
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '10px' }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
                       <span className="label-caps" style={{ color: 'var(--pine)' }}>{job.category.toUpperCase()}</span>
                       <StatusChip variant="mint">
                         <ShieldCheck size={11} style={{ marginRight: '3px' }} />
                         Verified
                       </StatusChip>
+                      {isApplied && <StatusChip variant="saffron">Applied</StatusChip>}
                     </div>
 
                     <button
@@ -436,7 +451,6 @@ export default function BrowseOpportunitiesModule({
                     </button>
                   </div>
 
-                  {/* Title & Organization */}
                   <h3 style={{ fontSize: 'var(--text-base)', fontWeight: 600, color: 'var(--ink)', marginBottom: '4px' }}>
                     {job.title}
                   </h3>
@@ -448,11 +462,10 @@ export default function BrowseOpportunitiesModule({
                     </span>
                   </div>
 
-                  {/* Description snippet */}
-                  <p style={{ 
-                    fontSize: 'var(--text-xs)', 
-                    color: 'var(--ink)', 
-                    lineHeight: 1.5, 
+                  <p style={{
+                    fontSize: 'var(--text-xs)',
+                    color: 'var(--ink)',
+                    lineHeight: 1.5,
                     marginBottom: '16px',
                     display: '-webkit-box',
                     WebkitLineClamp: 2,
@@ -462,10 +475,9 @@ export default function BrowseOpportunitiesModule({
                     {job.description}
                   </p>
 
-                  {/* Tags */}
                   <div style={{ display: 'flex', flexWrap: 'wrap', gap: '5px', marginBottom: '16px' }}>
-                    {job.tags.map((tag, i) => (
-                      <span 
+                    {(job.tags || []).map((tag, i) => (
+                      <span
                         key={i}
                         style={{
                           fontSize: '11px',
@@ -482,7 +494,6 @@ export default function BrowseOpportunitiesModule({
                   </div>
                 </div>
 
-                {/* Card Footer: Metadata & Inspect Button */}
                 <div style={{ borderTop: '1px solid var(--line)', paddingTop: '14px', marginTop: '8px' }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px', fontSize: 'var(--text-xs)' }}>
                     <div>
@@ -492,12 +503,12 @@ export default function BrowseOpportunitiesModule({
 
                     <div style={{ textAlign: 'right' }}>
                       <span style={{ display: 'block', fontSize: '10px', color: 'var(--ink-muted)' }}>Cutoff CGPA</span>
-                      <span style={{ 
-                        fontWeight: 600, 
+                      <span style={{
+                        fontWeight: 600,
                         color: isCgpaEligible ? 'var(--emerald)' : 'var(--danger)',
                         fontFamily: 'var(--font-mono)'
                       }}>
-                        &ge; {job.minCgpa?.toFixed(2) || '3.00'} {isCgpaEligible ? '✓ Eligible' : '✗ Below'}
+                        &ge; {Number(job.minCgpa || 3.0).toFixed(2)} {isCgpaEligible ? '✓ Eligible' : '✗ Below'}
                       </span>
                     </div>
                   </div>
@@ -514,26 +525,21 @@ export default function BrowseOpportunitiesModule({
 
                     <button
                       className="btn btn-primary btn-sm"
-                      onClick={() => {
-                        if (addToast) {
-                          addToast(`Application queued for ${job.title} at ${job.company}. Encrypted token generated.`, 'success');
-                        }
-                      }}
+                      onClick={() => handleOpenApply(job)}
                       style={{ flex: 1, justifyContent: 'center' }}
                     >
-                      <span>Apply</span>
+                      <span>{isApplied ? 'Apply Again' : 'Apply Safely'}</span>
                     </button>
                   </div>
                 </div>
-
               </div>
             );
           })}
         </div>
 
-        {/* Detailed Verification Inspection Modal (Part 3 - Step 4 JavaScript interaction) */}
+        {/* Cryptographic Verification Inspection Modal */}
         {selectedInspectionJob && (
-          <div 
+          <div
             style={{
               position: 'fixed',
               inset: 0,
@@ -546,7 +552,7 @@ export default function BrowseOpportunitiesModule({
             }}
             onClick={() => setSelectedInspectionJob(null)}
           >
-            <div 
+            <div
               style={{
                 backgroundColor: 'var(--surface)',
                 borderRadius: 'var(--radius-md)',
@@ -558,7 +564,6 @@ export default function BrowseOpportunitiesModule({
               }}
               onClick={(e) => e.stopPropagation()}
             >
-              {/* Modal Header */}
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '16px', paddingBottom: '14px', borderBottom: '1px solid var(--line)' }}>
                 <div>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '4px' }}>
@@ -569,11 +574,11 @@ export default function BrowseOpportunitiesModule({
                     {selectedInspectionJob.title}
                   </h2>
                   <div style={{ fontSize: 'var(--text-xs)', color: 'var(--ink-muted)' }}>
-                    {selectedInspectionJob.company} • {selectedInspectionJob.location}
+                    {selectedInspectionJob.company} &bull; {selectedInspectionJob.location}
                   </div>
                 </div>
 
-                <button 
+                <button
                   onClick={() => setSelectedInspectionJob(null)}
                   style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--ink-muted)' }}
                 >
@@ -581,7 +586,6 @@ export default function BrowseOpportunitiesModule({
                 </button>
               </div>
 
-              {/* Modal Body */}
               <div style={{ display: 'flex', flexDirection: 'column', gap: '16px', fontSize: 'var(--text-sm)', color: 'var(--ink)' }}>
                 <div>
                   <h4 style={{ fontSize: 'var(--text-xs)', fontWeight: 600, color: 'var(--ink-muted)', marginBottom: '4px' }}>
@@ -592,7 +596,6 @@ export default function BrowseOpportunitiesModule({
                   </p>
                 </div>
 
-                {/* Cryptographic Proof Block */}
                 <div style={{
                   backgroundColor: 'var(--surface-2)',
                   border: '1px solid var(--line)',
@@ -609,13 +612,12 @@ export default function BrowseOpportunitiesModule({
                     <span style={{ color: 'var(--ink-muted)' }}>Posting Authority:</span>
                     <span style={{ color: 'var(--ink)' }}>{selectedInspectionJob.postedBy || 'University Placement Directorate'}</span>
                   </div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', wordBreak: 'break-all' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', wordBreak: 'break-all', gap: '12px' }}>
                     <span style={{ color: 'var(--ink-muted)' }}>Digest (SHA-256):</span>
                     <code style={{ color: 'var(--emerald)' }}>{selectedInspectionJob.auditHash || 'sha256:e79a8820cbb1...'}</code>
                   </div>
                 </div>
 
-                {/* Academic Eligibility Analysis */}
                 <div style={{
                   backgroundColor: 'var(--mint)',
                   border: '1px solid var(--emerald)',
@@ -631,14 +633,12 @@ export default function BrowseOpportunitiesModule({
                       Academic Eligibility: Confirmed
                     </strong>
                     <span style={{ fontSize: '11px', color: 'var(--ink)' }}>
-                      Student CGPA ({user?.cgpa || '3.78'}) meets or exceeds minimum cutoff ({selectedInspectionJob.minCgpa?.toFixed(2) || '3.00'}).
+                      Student CGPA ({user?.cgpa || '3.78'}) meets or exceeds minimum cutoff ({Number(selectedInspectionJob.minCgpa || 3.0).toFixed(2)}).
                     </span>
                   </div>
                 </div>
-
               </div>
 
-              {/* Modal Actions */}
               <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px', marginTop: '24px', paddingTop: '16px', borderTop: '1px solid var(--line)' }}>
                 <button
                   className="btn btn-secondary btn-sm"
@@ -648,20 +648,34 @@ export default function BrowseOpportunitiesModule({
                 </button>
                 <button
                   className="btn btn-primary btn-sm"
-                  onClick={() => {
-                    if (addToast) addToast(`Application submitted for ${selectedInspectionJob.title}.`, 'success');
-                    setSelectedInspectionJob(null);
-                  }}
+                  onClick={() => handleOpenApply(selectedInspectionJob)}
                 >
-                  Submit Verified Application
+                  Open Verified Application Form
                 </button>
               </div>
-
             </div>
           </div>
         )}
 
       </div>
+
+      {/* Real Application Modal Connected to /api/applications */}
+      {applyModalJob && (
+        <ApplicationModal
+          job={applyModalJob}
+          onClose={() => setApplyModalJob(null)}
+          onSubmitSuccess={handleApplicationSuccess}
+          addToast={addToast}
+          user={user}
+        />
+      )}
+
+      {/* 403 RBAC Boundary Dialog */}
+      <AccessDeniedModal
+        isOpen={isAccessDeniedOpen}
+        onClose={() => setIsAccessDeniedOpen(false)}
+        violationDetails={denialDetails}
+      />
     </div>
   );
 }

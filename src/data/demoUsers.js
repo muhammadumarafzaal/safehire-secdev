@@ -1,6 +1,6 @@
 /**
  * SafeHire Demo Users & Institutional Data Store
- * Provides mock users and role permissions for Development Activity 2.
+ * Passwords are intentionally excluded from user profile objects (Activity 5 & 8 Task 4).
  */
 
 export const DEMO_USERS = {
@@ -8,33 +8,44 @@ export const DEMO_USERS = {
     id: 'user-student-01',
     name: 'Muhammad Umar Afzaal',
     email: 'm.umar@nu.edu.pk',
-    password: 'SafeHire#2026!Sec',
     role: 'Student Job Seeker',
     roleKey: 'student',
     rollNo: '23F-3106',
     university: 'FAST-NUCES, Lahore',
     degree: 'BS Computer Science',
     cgpa: '3.78',
-    phone: '+92 300 1234567',
     maskedPhone: '+92 3•• ••• ••21',
-    cnic: '35201-1234567-1',
     maskedCnic: '35201-•••••••-7',
     avatarInitials: 'UA',
     transcriptHash: '8f3ac829910debe7432b49b924523bfd8c02e1b93f18a29e4726e643bb2a013c',
     auditId: '0x8F22A',
     isVerified: true
   },
+  student2: {
+    id: 'user-student-02',
+    name: 'Musa Rehan',
+    email: 'm.musa@nu.edu.pk',
+    role: 'Student Job Seeker',
+    roleKey: 'student',
+    rollNo: '23F-3093',
+    university: 'FAST-NUCES, Lahore',
+    degree: 'BS Computer Science',
+    cgpa: '3.82',
+    maskedPhone: '+92 3•• ••• ••21',
+    maskedCnic: '35202-•••••••-3',
+    avatarInitials: 'MR',
+    auditId: 'REQ-3093',
+    isVerified: false
+  },
   officer: {
     id: 'user-officer-01',
     name: 'Dr. Tariq Mahmood',
     email: 'placement.officer@nu.edu.pk',
-    password: 'Officer#2026!Safe',
     role: 'Placement Officer',
-    roleKey: 'officer',
+    roleKey: 'placement_officer',
     officerId: 'PO-FAST-092',
     department: 'Directorate of Career Services & Transcript Verification',
     university: 'FAST-NUCES, Lahore',
-    phone: '+92 42 111 128 128',
     maskedPhone: '+92 42 ••• ••• •28',
     avatarInitials: 'TM',
     signingKeyId: 'FAST-ED25519-2026',
@@ -43,7 +54,7 @@ export const DEMO_USERS = {
 };
 
 /**
- * Initial student verification queue for Placement Officer review
+ * Fallback student verification queue when running in offline static preview mode.
  */
 export const INITIAL_VERIFICATION_QUEUE = [
   {
@@ -53,7 +64,7 @@ export const INITIAL_VERIFICATION_QUEUE = [
     degree: 'BS Computer Science',
     cgpa: '3.82',
     submittedAt: '2026-10-04 14:15 PKT',
-    status: 'pending', // 'pending' | 'verified'
+    status: 'pending',
     auditHash: null,
     academicNotes: 'Completed SSD & Cryptography electives. Official transcript uploaded from academic portal.'
   },
@@ -87,14 +98,14 @@ export const INITIAL_VERIFICATION_QUEUE = [
     cgpa: '3.78',
     submittedAt: '2026-09-30 16:40 PKT',
     status: 'verified',
-    auditHash: '8f3ac829910debe7432b49b924523bfd8c02e1b93f18a29e4726e643bb2a013c',
+    auditHash: 'sha256:8f3ac829910debe7432b49b924523bfd8c02e1b93f18a29e4726e643bb2a013c',
     auditId: '0x8F22A',
     academicNotes: 'Institutional transcript cryptographically verified and anchored on immutable ledger.'
   }
 ];
 
 /**
- * Corporate listings vetting state for Placement Officer
+ * Fallback corporate listings vetting state when running in offline static preview mode.
  */
 export const INITIAL_COMPANY_VETTING = [
   {

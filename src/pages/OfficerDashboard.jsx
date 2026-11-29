@@ -1,40 +1,64 @@
-import React, { useState } from 'react';
-import { 
-  CheckCircle2, 
-  Clock, 
-  FileCheck, 
-  Building2, 
-  ShieldCheck, 
-  ExternalLink, 
-  AlertCircle, 
-  Check, 
-  X, 
-  LogOut, 
-  Key, 
-  FileText,
-  Lock,
-  Search
+import React, { useState, useEffect, useCallback } from 'react';
+import {
+  CheckCircle2,
+  Clock,
+  LogOut,
+  Key,
+  Search,
+  Trash2,
+  Send
 } from 'lucide-react';
 import StatTile from '../components/StatTile';
 import StatusChip from '../components/StatusChip';
 import { INITIAL_VERIFICATION_QUEUE, INITIAL_COMPANY_VETTING } from '../data/demoUsers';
 import { api } from '../services/api';
 
-export default function OfficerDashboard({ user, onOpenAudit, onLogout, addToast, setCurrentPage, opportunities = [] }) {
+export default function OfficerDashboard({
+  user,
+  onOpenAudit,
+  onLogout,
+  addToast,
+  setCurrentPage,
+  opportunities = [],
+  onDeleteOpportunity
+}) {
   const [verificationQueue, setVerificationQueue] = useState(INITIAL_VERIFICATION_QUEUE);
   const [companyList, setCompanyList] = useState(INITIAL_COMPANY_VETTING);
+  const [applications, setApplications] = useState([]);
+  const [auditLogs, setAuditLogs] = useState([]);
   const [signingStudentId, setSigningStudentId] = useState(null);
   const [searchQuery, setSearchQuery] = useState('');
 
-  // Calculate live stats
+  const isOfficer = user?.role === 'Placement Officer' || user?.roleKey === 'placement_officer';
+
+  const loadOfficerData = useCallback(async () => {
+    try {
+      const [verData, compData, appData, logData] = await Promise.all([
+        api.getVerifications(),
+        api.getCompanies(),
+        api.getApplications(),
+        api.getAuditLogs()
+      ]);
+      if (Array.isArray(verData) && verData.length > 0) setVerificationQueue(verData);
+      if (Array.isArray(compData) && compData.length > 0) setCompanyList(compData);
+      if (Array.isArray(appData)) setApplications(appData);
+      if (Array.isArray(logData)) setAuditLogs(logData);
+    } catch (err) {
+      console.warn('Unable to load officer dashboard data:', err.message);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadOfficerData();
+  }, [loadOfficerData]);
+
   const pendingCount = verificationQueue.filter(item => item.status === 'pending').length;
   const verifiedCount = verificationQueue.filter(item => item.status === 'verified').length;
   const approvedCompaniesCount = companyList.filter(c => c.status === 'approved').length;
 
-  // Part 7 & Activity 6: Restricted Functional Implementation
+  // Cryptographic Transcript Signing (Officer RBAC Protected)
   const handleSignTranscript = async (student) => {
-    // RBAC Security Guardrail Check
-    if (user?.role !== 'Placement Officer') {
+    if (!isOfficer) {
       addToast('Security Violation: Unauthorized execution of institutional signing function.', 'danger');
       return;
     }
@@ -43,58 +67,92 @@ export default function OfficerDashboard({ user, onOpenAudit, onLogout, addToast
 
     try {
       const signedData = await api.signVerification(student.id);
-      setVerificationQueue(prev => prev.map(item => {
-        if (item.id === student.id) {
-          return {
-            ...item,
-            status: 'verified',
-            auditHash: signedData.auditHash,
-            auditId: signedData.auditId,
-            signedBy: signedData.signedBy,
-            signedAt: signedData.signedAt
-          };
-        }
-        return item;
-      }));
+      setVerificationQueue(prev => prev.map(item => (
+        item.id === student.id
+          ? {
+              ...item,
+              status: 'verified',
+              auditHash: signedData.auditHash,
+              auditId: signedData.auditId,
+              signedBy: signedData.signedBy,
+              signedAt: signedData.signedAt
+            }
+          : item
+      )));
 
       setSigningStudentId(null);
       addToast(`Cryptographic transcript signature issued for ${student.name} (${student.rollNo}). Audit Block ID: ${signedData.auditId}`, 'success');
+      loadOfficerData();
     } catch (err) {
-      console.warn('Backend sign verification unavailable, using local cryptographic digest:', err.message);
+      setSigningStudentId(null);
+      if (err.isApiError) {
+        addToast(`Signing Rejected (${err.status}): ${err.message}`, 'danger');
+        return;
+      }
+
+      // Offline static preview fallback ONLY when backend is unreachable
       const randomHex = Array.from({ length: 16 }, () => Math.floor(Math.random() * 16).toString(16)).join('');
       const generatedHash = `sha256:e93f${randomHex}88c1a`;
       const generatedAuditId = `0x${Math.floor(100000 + Math.random() * 900000).toString(16).toUpperCase()}`;
 
-      setVerificationQueue(prev => prev.map(item => {
-        if (item.id === student.id) {
-          return {
-            ...item,
-            status: 'verified',
-            auditHash: generatedHash,
-            auditId: generatedAuditId
-          };
-        }
-        return item;
-      }));
-
-      setSigningStudentId(null);
-      addToast(`Cryptographic transcript signature issued for ${student.name} (${student.rollNo}). Audit Block ID: ${generatedAuditId}`, 'success');
+      setVerificationQueue(prev => prev.map(item => (
+        item.id === student.id
+          ? { ...item, status: 'verified', auditHash: generatedHash, auditId: generatedAuditId }
+          : item
+      )));
+      addToast(`Cryptographic transcript signature issued for ${student.name} (Offline Preview).`, 'success');
     }
   };
 
-  // Function 2: Toggle Company Vetting Status
-  const handleToggleCompany = (companyId) => {
-    setCompanyList(prev => prev.map(c => {
-      if (c.id === companyId) {
-        const nextStatus = c.status === 'approved' ? 'revoked' : 'approved';
-        addToast(`Corporate status for ${c.name} updated to: ${nextStatus.toUpperCase()}`, nextStatus === 'approved' ? 'success' : 'warning');
-        return { ...c, status: nextStatus };
+  // Persisted Corporate Partner Vetting
+  const handleToggleCompany = async (company) => {
+    const nextStatus = company.status === 'approved' ? 'revoked' : 'approved';
+    try {
+      const updated = await api.updateCompanyStatus(company.id, nextStatus);
+      setCompanyList(prev => prev.map(c => (c.id === company.id ? updated : c)));
+      addToast(`Corporate status for ${company.name} persisted as: ${nextStatus.toUpperCase()}`, nextStatus === 'approved' ? 'success' : 'warning');
+      loadOfficerData();
+    } catch (err) {
+      if (err.isApiError) {
+        addToast(`Update Denied (${err.status}): ${err.message}`, 'danger');
+        return;
       }
-      return c;
-    }));
+      setCompanyList(prev => prev.map(c => (c.id === company.id ? { ...c, status: nextStatus } : c)));
+      addToast(`Corporate status for ${company.name} updated (Offline Preview).`, 'info');
+    }
   };
 
-  const filteredQueue = verificationQueue.filter(item => 
+  // Extend Interview Offer (persisted to SQLite)
+  const handleExtendOffer = async (app) => {
+    try {
+      const updated = await api.offerInterview(app.id);
+      setApplications(prev => prev.map(a => (a.id === app.id ? updated : a)));
+      addToast(`Interview offer extended for ${app.studentName} (${app.jobTitle}). Contact remains masked until student accepts.`, 'success');
+      loadOfficerData();
+    } catch (err) {
+      if (err.isApiError) {
+        addToast(`Offer Failed (${err.status}): ${err.message}`, 'danger');
+      }
+    }
+  };
+
+  // Revoke / Delete Opportunity (Module 1 Officer CRUD)
+  const handleRevokeOpportunity = async (job) => {
+    try {
+      await api.deleteOpportunity(job.id);
+      if (onDeleteOpportunity) onDeleteOpportunity(job.id);
+      addToast(`Opportunity "${job.title}" (${job.id}) revoked from database.`, 'success');
+      loadOfficerData();
+    } catch (err) {
+      if (err.isApiError) {
+        addToast(`Revocation Denied (${err.status}): ${err.message}`, 'danger');
+        return;
+      }
+      if (onDeleteOpportunity) onDeleteOpportunity(job.id);
+    }
+  };
+
+  const filteredQueue = verificationQueue.filter(item =>
     item.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
     item.rollNo.toLowerCase().includes(searchQuery.toLowerCase()) ||
     item.degree.toLowerCase().includes(searchQuery.toLowerCase())
@@ -103,17 +161,17 @@ export default function OfficerDashboard({ user, onOpenAudit, onLogout, addToast
   return (
     <div style={{ padding: '40px 0 64px' }}>
       <div className="container">
-        
+
         {/* Officer Profile Header */}
-        <div style={{ 
-          display: 'flex', 
-          alignItems: 'center', 
-          justifyContent: 'space-between', 
-          flexWrap: 'wrap', 
-          gap: '20px', 
-          marginBottom: '32px', 
-          paddingBottom: '24px', 
-          borderBottom: '1px solid var(--line)' 
+        <div style={{
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          flexWrap: 'wrap',
+          gap: '20px',
+          marginBottom: '32px',
+          paddingBottom: '24px',
+          borderBottom: '1px solid var(--line)'
         }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
             <div style={{
@@ -143,38 +201,35 @@ export default function OfficerDashboard({ user, onOpenAudit, onLogout, addToast
                 <StatusChip variant="neutral">Role 2: University Placement Officer</StatusChip>
               </div>
               <div style={{ fontSize: 'var(--text-sm)', color: 'var(--ink-muted)', marginTop: '4px' }}>
-                FAST-NUCES Directorate of Career Services &bull; <span className="mono-meta">Officer ID: {user?.officerId || 'PO-FAST-092'}</span> &bull; <span className="mono-meta">Key: FAST-ED25519-2026</span>
+                FAST-NUCES Directorate of Career Services &bull; <span className="mono-meta">Officer ID: {user?.officerId || 'PO-FAST-092'}</span> &bull; <span className="mono-meta">Key: {user?.signingKeyId || 'FAST-ED25519-2026'}</span>
               </div>
             </div>
           </div>
 
           <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
-            <button 
+            <button
               className="btn btn-secondary btn-sm"
               onClick={() => setCurrentPage && setCurrentPage('post-job')}
-              title="Module 1 (Umar Afzaal): Post Verified Opportunity"
             >
               <span>Post Opportunity (M1)</span>
             </button>
-            <button 
+            <button
               className="btn btn-secondary btn-sm"
               onClick={() => setCurrentPage && setCurrentPage('browse-jobs')}
-              title="Module 2 (Musa Rehan): Browse Opportunities"
             >
               <span>Browse Catalog (M2)</span>
             </button>
-            <button 
+            <button
               className="btn btn-secondary btn-sm"
-              onClick={onOpenAudit}
+              onClick={() => onOpenAudit(null)}
             >
               <span>Audit Ledger </span>
               <span className="mono-meta" style={{ color: 'var(--emerald)' }}>0x8F22A</span>
             </button>
-            <button 
+            <button
               className="btn btn-secondary btn-sm"
               onClick={onLogout}
               style={{ color: 'var(--danger)', borderColor: 'rgba(194, 65, 59, 0.3)' }}
-              title="Sign Out"
             >
               <LogOut size={14} strokeWidth={1.5} />
               <span>Logout</span>
@@ -182,54 +237,20 @@ export default function OfficerDashboard({ user, onOpenAudit, onLogout, addToast
           </div>
         </div>
 
-        {/* Stat Tiles (4 tiles) */}
+        {/* Stat Tiles */}
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '16px', marginBottom: '32px' }}>
-          <StatTile 
-            number={pendingCount} 
-            label="Pending Transcripts" 
-            meta="Queue awaiting digital signature"
-          />
-          <StatTile 
-            number={approvedCompaniesCount} 
-            label="Vetted Employers" 
-            meta="Corporate recruiters verified"
-          />
-          <StatTile 
-            number={verifiedCount} 
-            label="Signed Transcripts" 
-            meta="Tamper-evident badges issued"
-          />
-          <StatTile 
-            number="42 Blocks" 
-            label="Audit Ledger Depth" 
-            meta="SHA-256 immutable history"
-          />
+          <StatTile number={pendingCount} label="Pending Transcripts" meta="Queue awaiting digital signature" />
+          <StatTile number={approvedCompaniesCount} label="Vetted Employers" meta="Corporate recruiters approved" />
+          <StatTile number={verifiedCount} label="Signed Transcripts" meta="Tamper-evident badges issued" />
+          <StatTile number={`${auditLogs.length} Events`} label="Live Audit Ledger" meta="SQLite immutable telemetry" />
         </div>
 
-        {/* Activity 2 Banner: Placement Officer Role Context */}
-        <div style={{ backgroundColor: 'var(--surface)', border: '1px solid var(--line)', borderRadius: 'var(--radius-lg)', padding: '16px 20px', marginBottom: '32px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '16px' }}>
-          <div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-              <span className="label-caps" style={{ color: 'var(--pine)' }}>Activity 2 Functional Mode</span>
-              <StatusChip variant="mint">Role 2 of 2 Active</StatusChip>
-            </div>
-            <p className="body-sm" style={{ marginTop: '4px' }}>
-              Authenticated as <strong>Role 2: University Placement Officer</strong>. 
-              You possess high-integrity cryptographic authority to sign student academic transcripts, audit employers, and monitor security telemetry.
-            </p>
-          </div>
-          <div style={{ fontSize: 'var(--text-xs)', color: 'var(--ink-muted)' }}>
-            Session: <span className="mono-meta">placement.officer@nu.edu.pk</span>
-          </div>
-        </div>
-
-        {/* SECTION 1: Role-Restricted Function: Institutional Transcript Verification Console (Part 7) */}
+        {/* SECTION 1: Transcript Verification Console */}
         <div className="card-base" style={{ padding: '28px 32px', marginBottom: '32px' }}>
-          
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '12px', marginBottom: '8px' }}>
             <div>
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                <span className="label-caps" style={{ color: 'var(--emerald)' }}>Part 7 — Role-Restricted Function</span>
+                <span className="label-caps" style={{ color: 'var(--emerald)' }}>Module 2 &bull; Role-Restricted Function</span>
                 <StatusChip variant="mint">Authorized Privilege: Placement Officer</StatusChip>
               </div>
               <h2 className="title-card" style={{ marginTop: '4px' }}>
@@ -237,7 +258,6 @@ export default function OfficerDashboard({ user, onOpenAudit, onLogout, addToast
               </h2>
             </div>
 
-            {/* Search Queue */}
             <div style={{ position: 'relative', width: '220px' }}>
               <Search size={14} style={{ position: 'absolute', left: '10px', top: '50%', transform: 'translateY(-50%)', color: 'var(--ink-muted)' }} />
               <input
@@ -252,12 +272,9 @@ export default function OfficerDashboard({ user, onOpenAudit, onLogout, addToast
           </div>
 
           <p className="body-sm" style={{ maxWidth: '780px', marginBottom: '20px' }}>
-            <strong>Security Specification:</strong> This function <code>issueCryptographicTranscriptSignature()</code> enforces 
-            <strong> Separation of Duties</strong>. Students cannot self-attest records; only Placement Officers can compute and commit 
-            institutional HMAC/SHA-256 digests into candidate records.
+            <strong>Security Specification:</strong> Enforces <strong>Separation of Duties</strong>. Records synchronize directly with SQLite via <code>GET /api/verifications</code> and <code>POST /api/verifications/:id/sign</code>.
           </p>
 
-          {/* Transcript Verification Table */}
           <div style={{ width: '100%', overflowX: 'auto' }}>
             <table className="editorial-table">
               <thead>
@@ -277,9 +294,7 @@ export default function OfficerDashboard({ user, onOpenAudit, onLogout, addToast
                       <div style={{ fontWeight: 600, color: 'var(--ink)' }}>{student.name}</div>
                       <div className="mono-meta" style={{ fontSize: 'var(--text-xs)', color: 'var(--ink-muted)' }}>{student.rollNo}</div>
                     </td>
-                    <td style={{ fontSize: 'var(--text-xs)', color: 'var(--ink)' }}>
-                      {student.degree}
-                    </td>
+                    <td style={{ fontSize: 'var(--text-xs)', color: 'var(--ink)' }}>{student.degree}</td>
                     <td>
                       <span style={{ fontWeight: 600, color: 'var(--ink)' }}>{student.cgpa}</span>
                       <span style={{ fontSize: '11px', color: 'var(--ink-muted)' }}> / 4.00</span>
@@ -319,7 +334,7 @@ export default function OfficerDashboard({ user, onOpenAudit, onLogout, addToast
                       ) : (
                         <button
                           className="btn btn-secondary btn-sm"
-                          onClick={onOpenAudit}
+                          onClick={() => onOpenAudit(student)}
                           style={{ fontSize: '11px', padding: '4px 8px' }}
                         >
                           View Signature
@@ -331,26 +346,141 @@ export default function OfficerDashboard({ user, onOpenAudit, onLogout, addToast
               </tbody>
             </table>
           </div>
-
         </div>
 
-        {/* SECTION 2: Corporate Employer Vetting & Job Opportunity Security Review */}
+        {/* SECTION 2: Active Requisitions Management (Module 1 Delete / Update) */}
         <div className="card-base" style={{ padding: '28px 32px', marginBottom: '32px' }}>
-          
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '12px', marginBottom: '12px' }}>
+            <div>
+              <span className="label-caps" style={{ color: 'var(--emerald)' }}>Module 1 &bull; Requisition Governance</span>
+              <h2 className="title-card" style={{ marginTop: '2px' }}>
+                Manage Active Verified Opportunities ({opportunities.length})
+              </h2>
+            </div>
+            <button className="btn btn-secondary btn-sm" onClick={() => setCurrentPage('post-job')}>
+              + New Requisition
+            </button>
+          </div>
+
+          <div style={{ width: '100%', overflowX: 'auto' }}>
+            <table className="editorial-table">
+              <thead>
+                <tr>
+                  <th style={{ paddingLeft: '16px' }}>Position &amp; Employer</th>
+                  <th>Stipend</th>
+                  <th>Audit Digest</th>
+                  <th className="text-right" style={{ paddingRight: '16px' }}>Officer Action</th>
+                </tr>
+              </thead>
+              <tbody>
+                {opportunities.map(job => (
+                  <tr key={job.id}>
+                    <td style={{ paddingLeft: '16px' }}>
+                      <div style={{ fontWeight: 600, color: 'var(--ink)' }}>{job.title}</div>
+                      <div style={{ fontSize: 'var(--text-xs)', color: 'var(--ink-muted)' }}>{job.company} &bull; {job.location}</div>
+                    </td>
+                    <td style={{ fontSize: 'var(--text-xs)' }}>{job.stipend}</td>
+                    <td>
+                      <span className="mono-meta" style={{ fontSize: '11px', color: 'var(--emerald)' }}>
+                        {job.auditDigest}
+                      </span>
+                    </td>
+                    <td className="text-right" style={{ paddingRight: '16px' }}>
+                      <button
+                        className="btn btn-secondary btn-sm"
+                        onClick={() => handleRevokeOpportunity(job)}
+                        style={{ color: 'var(--danger)', borderColor: 'rgba(194,65,59,0.3)', display: 'inline-flex', alignItems: 'center', gap: '4px' }}
+                      >
+                        <Trash2 size={12} /> Revoke Listing
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        {/* SECTION 3: Candidate Applications Review & Offer Extension (Data Minimization) */}
+        <div className="card-base" style={{ padding: '28px 32px', marginBottom: '32px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '12px', marginBottom: '12px' }}>
+            <div>
+              <span className="label-caps" style={{ color: 'var(--pine)' }}>Module 2 &bull; Candidate Applications Feed</span>
+              <h2 className="title-card" style={{ marginTop: '2px' }}>
+                Submitted Applications &amp; Interview Offers ({applications.length})
+              </h2>
+            </div>
+            <StatusChip variant="mint">PII Masked Until Accepted</StatusChip>
+          </div>
+
+          <div style={{ width: '100%', overflowX: 'auto' }}>
+            <table className="editorial-table">
+              <thead>
+                <tr>
+                  <th style={{ paddingLeft: '16px' }}>Candidate</th>
+                  <th>Applied Role</th>
+                  <th>Email (Minimization State)</th>
+                  <th>Status</th>
+                  <th className="text-right" style={{ paddingRight: '16px' }}>Action</th>
+                </tr>
+              </thead>
+              <tbody>
+                {applications.length === 0 ? (
+                  <tr>
+                    <td colSpan={5} style={{ textAlign: 'center', padding: '24px', color: 'var(--ink-muted)' }}>
+                      No candidate applications recorded in database yet.
+                    </td>
+                  </tr>
+                ) : (
+                  applications.map(app => (
+                    <tr key={app.id}>
+                      <td style={{ paddingLeft: '16px' }}>
+                        <div style={{ fontWeight: 600 }}>{app.studentName}</div>
+                        <div className="mono-meta" style={{ fontSize: '11px', color: 'var(--ink-muted)' }}>{app.rollNo}</div>
+                      </td>
+                      <td style={{ fontSize: 'var(--text-xs)' }}>{app.jobTitle} ({app.company})</td>
+                      <td className="mono-meta" style={{ fontSize: 'var(--text-xs)', color: app.contactRevealed ? 'var(--emerald)' : 'var(--ink-muted)' }}>
+                        {app.studentEmail}
+                      </td>
+                      <td>
+                        <StatusChip variant={app.status === 'accepted' ? 'mint' : app.status === 'interview_offered' ? 'saffron' : 'neutral'}>
+                          {app.status}
+                        </StatusChip>
+                      </td>
+                      <td className="text-right" style={{ paddingRight: '16px' }}>
+                        {app.status === 'submitted' ? (
+                          <button
+                            className="btn btn-secondary btn-sm"
+                            onClick={() => handleExtendOffer(app)}
+                            style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}
+                          >
+                            <Send size={12} /> Extend Offer
+                          </button>
+                        ) : (
+                          <span style={{ fontSize: '11px', color: 'var(--ink-muted)' }}>
+                            {app.contactRevealed ? 'Contact Unlocked' : 'Awaiting Student'}
+                          </span>
+                        )}
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        {/* SECTION 4: Corporate Employer Vetting (Persisted in SQLite) */}
+        <div className="card-base" style={{ padding: '28px 32px', marginBottom: '32px' }}>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '12px', marginBottom: '8px' }}>
             <div>
-              <span className="label-caps">Function 2: Corporate Partner Authorization</span>
+              <span className="label-caps">Corporate Partner Authorization</span>
               <h2 className="title-card" style={{ marginTop: '2px' }}>
                 Corporate Recruiter Credential Vetting
               </h2>
             </div>
-            <StatusChip variant="neutral">Institutional Partner Registry</StatusChip>
+            <StatusChip variant="neutral">Persisted in SQLite</StatusChip>
           </div>
-
-          <p className="body-sm" style={{ maxWidth: '780px', marginBottom: '20px' }}>
-            Prevent predatory recruiting and credential harvesting. Placement Officers review corporate registration, 
-            internship stipend fair-wage policies, and NDAs before companies can post positions to students.
-          </p>
 
           <div style={{ width: '100%', overflowX: 'auto' }}>
             <table className="editorial-table">
@@ -371,12 +501,8 @@ export default function OfficerDashboard({ user, onOpenAudit, onLogout, addToast
                       <div style={{ fontWeight: 600, color: 'var(--ink)' }}>{comp.name}</div>
                       <div className="mono-meta" style={{ fontSize: '11px', color: 'var(--ink-muted)' }}>{comp.auditDigest}</div>
                     </td>
-                    <td style={{ fontSize: 'var(--text-xs)', color: 'var(--ink)' }}>
-                      {comp.domain}
-                    </td>
-                    <td style={{ fontSize: 'var(--text-xs)' }}>
-                      {comp.internships} position(s)
-                    </td>
+                    <td style={{ fontSize: 'var(--text-xs)', color: 'var(--ink)' }}>{comp.domain}</td>
+                    <td style={{ fontSize: 'var(--text-xs)' }}>{comp.internships} position(s)</td>
                     <td style={{ fontSize: 'var(--text-xs)', color: comp.slaCompliance === '100%' ? 'var(--emerald)' : 'var(--ink)' }}>
                       {comp.slaCompliance}
                     </td>
@@ -388,7 +514,7 @@ export default function OfficerDashboard({ user, onOpenAudit, onLogout, addToast
                     <td className="text-right" style={{ paddingRight: '16px' }}>
                       <button
                         className="btn btn-secondary btn-sm"
-                        onClick={() => handleToggleCompany(comp.id)}
+                        onClick={() => handleToggleCompany(comp)}
                         style={{
                           fontSize: '11px',
                           color: comp.status === 'approved' ? 'var(--danger)' : 'var(--emerald)',
@@ -403,114 +529,29 @@ export default function OfficerDashboard({ user, onOpenAudit, onLogout, addToast
               </tbody>
             </table>
           </div>
-
         </div>
 
-        {/* SECTION 3: Security-Aware Data Display for Placement Officer (Part 8) */}
-        <div className="card-base" style={{ padding: '24px 28px', marginBottom: '32px' }}>
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '12px', marginBottom: '12px' }}>
-            <div>
-              <span className="label-caps" style={{ color: 'var(--pine)' }}>Part 8 — Security-Aware Data Display: Officer Boundary</span>
-              <h2 className="title-card" style={{ marginTop: '2px' }}>
-                Least Privilege Data Segregation for Staff
-              </h2>
-            </div>
-            <StatusChip variant="mint">Institutional Scope Defined</StatusChip>
-          </div>
-
-          <p className="body-sm" style={{ marginBottom: '18px' }}>
-            <strong>Security Principle Applied:</strong> Need-to-Know &amp; Principle of Least Privilege. 
-            While the Placement Officer has legitimate institutional authority to inspect student grades and compute transcript hashes, 
-            private recruiter commercial interview chats and candidate personal bank details remain masked from university staff.
-          </p>
-
-          <div style={{ backgroundColor: 'var(--surface-2)', border: '1px solid var(--line)', borderRadius: 'var(--radius-md)', padding: '16px' }}>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '16px' }}>
-              
-              <div>
-                <span className="label-caps" style={{ display: 'block', marginBottom: '4px' }}>Academic Records (Officer Scope)</span>
-                <span className="mono-meta" style={{ fontSize: 'var(--text-xs)', color: 'var(--emerald)', display: 'block' }}>
-                  FULL ACCESS: CGPA, Credits, Transcripts
-                </span>
-                <div style={{ fontSize: '11px', color: 'var(--ink-muted)', marginTop: '4px' }}>
-                  Legitimately required to verify graduating students and sign credentials.
-                </div>
-              </div>
-
-              <div>
-                <span className="label-caps" style={{ display: 'block', marginBottom: '4px' }}>Recruiter Negotiation Chats</span>
-                <span className="mono-meta" style={{ fontSize: 'var(--text-xs)', color: 'var(--danger)', display: 'block' }}>
-                  RESTRICTED / CONCEALED
-                </span>
-                <div style={{ fontSize: '11px', color: 'var(--ink-muted)', marginTop: '4px' }}>
-                  Preserves candidate privacy during corporate salary discussions.
-                </div>
-              </div>
-
-              <div>
-                <span className="label-caps" style={{ display: 'block', marginBottom: '4px' }}>Staff Verification Trace</span>
-                <span className="mono-meta" style={{ fontSize: 'var(--text-xs)', color: 'var(--ink)', display: 'block' }}>
-                  AUDIT ID: PO-FAST-092 (Logged)
-                </span>
-                <div style={{ fontSize: '11px', color: 'var(--ink-muted)', marginTop: '4px' }}>
-                  All transcript lookups are recorded in the university registrar audit ledger.
-                </div>
-              </div>
-
-            </div>
-          </div>
-        </div>
-
-        {/* SECTION 4: Function 3: Institutional Security & Audit Ledger Feed */}
+        {/* SECTION 5: Live Tamper-Evident Security Telemetry from SQLite */}
         <div className="card-base" style={{ padding: '24px 28px' }}>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '12px', marginBottom: '14px' }}>
             <div>
-              <span className="label-caps">Function 3: Institutional Audit Log</span>
+              <span className="label-caps">Institutional Audit Log</span>
               <h2 className="title-card" style={{ marginTop: '2px' }}>
-                Tamper-Evident Security Telemetry
+                Live Tamper-Evident Security Telemetry
               </h2>
             </div>
-            <button 
+            <button
               className="btn btn-secondary btn-sm"
-              onClick={onOpenAudit}
+              onClick={() => onOpenAudit(null)}
             >
               Open Full Cryptographic Drawer
             </button>
           </div>
 
           <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-            {[
-              {
-                event: 'TRANSCRIPT_DIGEST_ANCHORED',
-                actor: 'Dr. Tariq Mahmood (Placement Officer)',
-                digest: '0x8F22A',
-                time: '2026-09-30 16:42:10 PKT',
-                status: 'Committed to ledger'
-              },
-              {
-                event: 'DATA_MINIMIZATION_MASK_ENFORCED',
-                actor: 'SafeHire Security Guardrail',
-                digest: '0xDM-MASK-001',
-                time: '2026-10-05 11:20:04 PKT',
-                status: 'PII concealed'
-              },
-              {
-                event: 'RBAC_SECURITY_BOUNDARY_TEST',
-                actor: 'System Policy Guardrail',
-                digest: '0xRBAC-RULE-07',
-                time: '2026-10-05 12:05:15 PKT',
-                status: 'Least privilege active'
-              },
-              {
-                event: 'PROMPT_INJECTION_DEFENSE_TRIGGERED',
-                actor: 'AST Tokenizer Guardrail',
-                digest: '0xINJ-BLOCKED-91',
-                time: '2026-10-05 12:30:22 PKT',
-                status: 'Hostile input intercepted'
-              }
-            ].map((log, idx) => (
-              <div 
-                key={idx}
+            {auditLogs.slice(0, 8).map((log) => (
+              <div
+                key={log.id}
                 style={{
                   display: 'flex',
                   alignItems: 'center',
@@ -525,13 +566,12 @@ export default function OfficerDashboard({ user, onOpenAudit, onLogout, addToast
                 }}
               >
                 <div>
-                  <span className="mono-meta" style={{ fontWeight: 600, color: 'var(--ink)' }}>{log.event}</span>
-                  <span style={{ color: 'var(--ink-muted)', marginLeft: '8px' }}>by {log.actor}</span>
+                  <span className="mono-meta" style={{ fontWeight: 600, color: 'var(--ink)' }}>{log.action}</span>
+                  <span style={{ color: 'var(--ink-muted)', marginLeft: '8px' }}>by {log.performedBy} &mdash; {log.details}</span>
                 </div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                  <span className="mono-meta" style={{ color: 'var(--emerald)' }}>{log.digest}</span>
-                  <span style={{ color: 'var(--ink-muted)' }}>{log.time}</span>
-                  <StatusChip variant="mint">{log.status}</StatusChip>
+                  <span className="mono-meta" style={{ color: 'var(--emerald)' }}>{(log.blockHash || '').slice(0, 16)}</span>
+                  <span style={{ color: 'var(--ink-muted)' }}>{log.timestamp}</span>
                 </div>
               </div>
             ))}

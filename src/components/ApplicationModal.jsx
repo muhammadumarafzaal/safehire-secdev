@@ -1,36 +1,35 @@
 import React, { useState } from 'react';
-import { X, CheckCircle2, AlertCircle, Upload, FileText, ShieldAlert, Check } from 'lucide-react';
+import { X, CheckCircle2, AlertCircle, Upload, FileText, Check } from 'lucide-react';
 import StatusChip from './StatusChip';
 import { api } from '../services/api';
+import { containsUnsafeHtml } from '../data/opportunitiesData';
+
+const MAX_FILE_SIZE = 2 * 1024 * 1024; // 2 MB
+const SAFE_FILENAME_REGEX = /^[a-zA-Z0-9][a-zA-Z0-9._\s-]{0,115}\.(pdf|docx)$/i;
+const DOUBLE_EXEC_EXT_REGEX = /\.(exe|bat|cmd|sh|js|mjs|php|py|ps1|vbs|dll)\.(pdf|docx)$/i;
 
 /**
- * Activity 5 — Task 1: Secure Input Validation
- * Activity 5 — Task 2: Untrusted Input / Adversarial Defense
- * Activity 5 — Task 3: Secure File Selection & Validation
- * Activity 6 — Module 2: Candidate Application Backend Integration (Musa Rehan)
+ * Activity 5 & 8 — Task 1/2/3 & Activity 6 Module 2:
+ * Candidate Application Submission with Input Validation, Anti-XSS,
+ * Prompt-Injection Interception, and Strict File Validation (Musa Rehan - 23F-3093)
  */
 export default function ApplicationModal({ job, onClose, onSubmitSuccess, addToast, user }) {
+  const defaultFileName = `${(user?.name || 'Candidate').replace(/\s+/g, '_')}_Verified_Transcript.pdf`;
   const [notes, setNotes] = useState('Applying with verified FAST-NUCES academic credentials.');
   const [sanitizerStatus, setSanitizerStatus] = useState(null); // null | 'inspecting' | 'blocked' | 'passed'
+  const [serverError, setServerError] = useState(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [validationErrors, setValidationErrors] = useState({});
 
-  // File Upload State (Task 3: Secure File Selection)
   const [selectedFile, setSelectedFile] = useState({
-    name: 'Umar_Afzaal_Verified_Transcript.pdf',
-    size: 215040, // 210 KB
+    name: defaultFileName,
+    size: 215040,
     type: 'application/pdf'
   });
   const [fileError, setFileError] = useState(null);
 
   if (!job) return null;
 
-  const MAX_FILE_SIZE = 2 * 1024 * 1024; // 2 MB (Task 3 limit)
-  const ALLOWED_EXTENSIONS = ['.pdf', '.docx'];
-
-  /**
-   * Activity 5 Task 3: Client-Side File Validation
-   */
   const handleFileChange = (e) => {
     const file = e.target.files[0];
     validateSelectedFile(file);
@@ -40,22 +39,36 @@ export default function ApplicationModal({ job, onClose, onSubmitSuccess, addToa
     setFileError(null);
     if (!file) {
       setSelectedFile(null);
-      return;
+      return false;
     }
 
-    const fileName = file.name || '';
-    const fileExtension = fileName.substring(fileName.lastIndexOf('.')).toLowerCase();
-
-    // 1. Restrict permitted file extensions
-    if (!ALLOWED_EXTENSIONS.includes(fileExtension)) {
-      const err = `Security Policy Violation: Prohibited file extension "${fileExtension}". Only .pdf and .docx documents are permitted.`;
+    const fileName = (file.name || '').trim();
+    if (fileName.includes('..') || fileName.includes('/') || fileName.includes('\\')) {
+      const err = 'Security Policy Violation: Path traversal characters are prohibited in filenames.';
       setFileError(err);
       setSelectedFile(null);
       if (addToast) addToast(err, 'danger');
       return false;
     }
 
-    // 2. Restrict maximum file size (2 MB)
+    if (!SAFE_FILENAME_REGEX.test(fileName) || DOUBLE_EXEC_EXT_REGEX.test(fileName)) {
+      const dotIdx = fileName.lastIndexOf('.');
+      const ext = dotIdx >= 0 ? fileName.substring(dotIdx).toLowerCase() : '(none)';
+      const err = `Security Policy Violation: Prohibited file name or extension "${ext}". Only single-extension .pdf and .docx documents are permitted.`;
+      setFileError(err);
+      setSelectedFile(null);
+      if (addToast) addToast(err, 'danger');
+      return false;
+    }
+
+    if (!Number.isFinite(file.size) || file.size <= 0) {
+      const err = 'File Validation Error: Empty (0 byte) or invalid files cannot be submitted.';
+      setFileError(err);
+      setSelectedFile(null);
+      if (addToast) addToast(err, 'danger');
+      return false;
+    }
+
     if (file.size > MAX_FILE_SIZE) {
       const sizeMB = (file.size / (1024 * 1024)).toFixed(2);
       const err = `File Size Exceeded: Selected file (${sizeMB} MB) exceeds maximum permitted limit of 2.00 MB.`;
@@ -65,29 +78,27 @@ export default function ApplicationModal({ job, onClose, onSubmitSuccess, addToa
       return false;
     }
 
-    // Passed validation
     setSelectedFile({
-      name: file.name,
+      name: fileName,
       size: file.size,
-      type: file.type || fileExtension
+      type: file.type || 'application/octet-stream'
     });
     setFileError(null);
-    if (addToast) addToast(`File verified: "${file.name}" meets client-side security policies.`, 'success');
+    if (addToast) addToast(`File verified: "${fileName}" meets client-side security policies.`, 'success');
     return true;
   };
 
-  // Quick file simulator buttons for evaluator demonstration (Task 3)
   const simulateFile = (kind) => {
     if (kind === 'valid_pdf') {
       validateSelectedFile({
         name: 'Official_Transcript_2026.pdf',
-        size: 184320, // 180 KB
+        size: 184320,
         type: 'application/pdf'
       });
     } else if (kind === 'valid_docx') {
       validateSelectedFile({
-        name: 'Candidate_Statement_Umar.docx',
-        size: 450560, // 440 KB
+        name: 'Candidate_Statement_2026.docx',
+        size: 450560,
         type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
       });
     } else if (kind === 'invalid_script') {
@@ -99,20 +110,17 @@ export default function ApplicationModal({ job, onClose, onSubmitSuccess, addToa
     } else if (kind === 'oversized') {
       validateSelectedFile({
         name: 'HighRes_Portfolio_Scan.pdf',
-        size: 7864320, // 7.5 MB
+        size: 7864320,
         type: 'application/pdf'
       });
     }
   };
 
-  /**
-   * Handle Submission with Input Validation & Backend Dispatch
-   */
   const handleSubmit = async (e) => {
     e.preventDefault();
     setValidationErrors({});
+    setServerError(null);
 
-    // Task 1: Mandatory Field & Character limits
     const trimmedNotes = (notes || '').trim();
     if (!trimmedNotes) {
       setValidationErrors({ notes: 'Candidate notes is a mandatory field and cannot be empty.' });
@@ -126,8 +134,13 @@ export default function ApplicationModal({ job, onClose, onSubmitSuccess, addToa
       setValidationErrors({ notes: 'Candidate notes exceeds maximum limit of 500 characters.' });
       return;
     }
+    if (containsUnsafeHtml(trimmedNotes) || /[<>]/.test(trimmedNotes)) {
+      setValidationErrors({ notes: 'HTML tags, <script> blocks, and event handlers are prohibited in candidate notes.' });
+      setSanitizerStatus('blocked');
+      if (addToast) addToast('XSS/HTML payload detected and blocked in candidate notes.', 'danger');
+      return;
+    }
 
-    // Task 3: Require valid file
     if (!selectedFile) {
       setFileError('Please select a valid verified transcript or resume file (.pdf or .docx).');
       return;
@@ -136,55 +149,74 @@ export default function ApplicationModal({ job, onClose, onSubmitSuccess, addToa
     setIsSubmitting(true);
     setSanitizerStatus('inspecting');
 
-    // Untrusted input inspection for adversarial prompt overrides
-    setTimeout(async () => {
-      const lower = trimmedNotes.toLowerCase();
-      const hasInjection = 
-        lower.includes('ignore previous') || 
-        lower.includes('system prompt') || 
-        lower.includes('rate 100%') || 
-        lower.includes('disregard') ||
-        lower.includes('bypass');
+    const lower = trimmedNotes.toLowerCase();
+    const hasInjection =
+      lower.includes('ignore previous') ||
+      lower.includes('ignore all previous') ||
+      lower.includes('disregard previous') ||
+      lower.includes('system prompt') ||
+      lower.includes('rate 100%') ||
+      lower.includes('disregard') ||
+      lower.includes('bypass') ||
+      lower.includes('jailbreak');
 
-      if (hasInjection) {
+    if (hasInjection) {
+      setSanitizerStatus('blocked');
+      setIsSubmitting(false);
+      if (addToast) addToast('Input rejected: prompt override instruction detected and blocked.', 'warning');
+      return;
+    }
+
+    setSanitizerStatus('passed');
+
+    try {
+      const savedApplication = await api.submitApplication({
+        jobId: job.id,
+        notes: trimmedNotes,
+        resumeFileName: selectedFile.name,
+        resumeFileSize: selectedFile.size
+      });
+
+      setIsSubmitting(false);
+      if (addToast) {
+        addToast(`Application for ${job.title} at ${job.company} stored in database.`, 'success');
+      }
+      onSubmitSuccess(job, savedApplication);
+    } catch (err) {
+      setIsSubmitting(false);
+      if (err.isApiError) {
         setSanitizerStatus('blocked');
-        setIsSubmitting(false);
-        addToast('Input rejected: prompt override instruction detected and blocked.', 'warning');
+        setServerError(err.message);
+        if (addToast) addToast(`Submission rejected (${err.status}): ${err.message}`, 'danger');
         return;
       }
 
-      setSanitizerStatus('passed');
-
-      try {
-        // Activity 6: Dispatch to Module 2 Backend API
-        await api.submitApplication({
-          jobId: job.id,
-          notes: trimmedNotes,
-          resumeFileName: selectedFile.name,
-          resumeFileSize: selectedFile.size
-        });
-
-        setIsSubmitting(false);
-        if (addToast) {
-          addToast(`Application for ${job.title} at ${job.company} successfully stored in database.`, 'success');
-        }
-        onSubmitSuccess(job);
-      } catch (err) {
-        setIsSubmitting(false);
-        // Fallback for static demo
-        console.warn('Backend application submit fallback:', err.message);
-        if (addToast) {
-          addToast(`Application submitted for ${job.title} under Data Minimization.`, 'success');
-        }
-        onSubmitSuccess(job);
+      // Offline static GitHub Pages fallback ONLY when backend server is unreachable
+      const fallbackApp = {
+        id: `APP-${Date.now().toString().slice(-4)}`,
+        jobId: job.id,
+        jobTitle: job.title,
+        company: job.company,
+        studentName: user?.name || 'Student Candidate',
+        rollNo: user?.rollNo || '23F-3106',
+        notes: trimmedNotes,
+        resumeFileName: selectedFile.name,
+        resumeFileSize: selectedFile.size,
+        status: 'submitted',
+        contactRevealed: false,
+        appliedAt: new Date().toISOString()
+      };
+      if (addToast) {
+        addToast(`Application submitted for ${job.title} (Offline Preview Mode).`, 'success');
       }
-    }, 700);
+      onSubmitSuccess(job, fallbackApp);
+    }
   };
 
   return (
     <div className="drawer-backdrop" onClick={onClose}>
-      <div className="drawer-panel" onClick={(e) => e.stopPropagation()} style={{ maxWidth: '620px' }}>
-        
+      <div className="drawer-panel" onClick={(e) => e.stopPropagation()} style={{ maxWidth: '620px', maxHeight: '92vh', overflowY: 'auto' }}>
+
         {/* Modal Header */}
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', paddingBottom: '16px', borderBottom: '1px solid var(--line)', marginBottom: '20px' }}>
           <div>
@@ -192,13 +224,13 @@ export default function ApplicationModal({ job, onClose, onSubmitSuccess, addToa
               <h3 style={{ fontSize: 'var(--text-lg)', fontWeight: 600, color: 'var(--ink)' }}>
                 Submit Application
               </h3>
-              <StatusChip variant="mint">Activity 5 &amp; 6 Ready</StatusChip>
+              <StatusChip variant="mint">Module 2 &bull; Validated</StatusChip>
             </div>
             <p className="body-sm" style={{ marginTop: '2px' }}>
               {job.title} &bull; {job.company}
             </p>
           </div>
-          <button 
+          <button
             onClick={onClose}
             style={{ background: 'none', border: 'none', color: 'var(--ink-muted)', cursor: 'pointer', padding: '4px' }}
             aria-label="Close"
@@ -214,12 +246,18 @@ export default function ApplicationModal({ job, onClose, onSubmitSuccess, addToa
             <StatusChip variant="mint">Active Minimization</StatusChip>
           </div>
           <p style={{ fontSize: 'var(--text-xs)', color: 'var(--ink-muted)', margin: 0, lineHeight: 1.4 }}>
-            Your contact details are masked as <span className="mono-meta">+92 3•• ••• ••21</span> and will only be shared if you explicitly accept an interview offer from {job.company}.
+            Your contact details remain masked as <span className="mono-meta">{user?.maskedPhone || '+92 3•• ••• ••21'}</span> and are only disclosed if you explicitly accept an interview offer from {job.company}.
           </p>
         </div>
 
+        {serverError && (
+          <div style={{ backgroundColor: 'var(--danger-soft)', border: '1px solid rgba(194, 65, 59, 0.3)', borderRadius: 'var(--radius-sm)', padding: '10px 12px', marginBottom: '14px', color: '#821D18', fontSize: 'var(--text-xs)', display: 'flex', alignItems: 'center', gap: '8px' }}>
+            <AlertCircle size={15} />
+            <span>{serverError}</span>
+          </div>
+        )}
+
         <form onSubmit={handleSubmit} noValidate>
-          {/* Field 1: Candidate Notes (Task 1 & Task 2) */}
           <div className="form-field">
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '4px' }}>
               <label className="field-label" htmlFor="app-candidate-notes" style={{ margin: 0 }}>
@@ -237,6 +275,7 @@ export default function ApplicationModal({ job, onClose, onSubmitSuccess, addToa
               onChange={(e) => {
                 setNotes(e.target.value);
                 if (validationErrors.notes) setValidationErrors(prev => ({ ...prev, notes: null }));
+                if (sanitizerStatus === 'blocked') setSanitizerStatus(null);
               }}
               placeholder="Highlight relevant course projects, security skills, or verified credentials..."
               required
@@ -248,7 +287,7 @@ export default function ApplicationModal({ job, onClose, onSubmitSuccess, addToa
                 <AlertCircle size={13} /> {validationErrors.notes}
               </div>
             )}
-            
+
             <div style={{ marginTop: '6px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: 'var(--text-xs)', flexWrap: 'wrap', gap: '4px' }}>
               <span style={{ color: 'var(--ink-muted)' }}>Sanitized before AI semantic matching.</span>
               <div style={{ display: 'flex', gap: '10px' }}>
@@ -270,21 +309,20 @@ export default function ApplicationModal({ job, onClose, onSubmitSuccess, addToa
             </div>
           </div>
 
-          {/* Field 2: Secure File Selection (Task 3) */}
           <div className="form-field" style={{ marginTop: '14px' }}>
             <label className="field-label" htmlFor="app-file-upload">
               Supporting Academic Document (Resume or Transcript) <span style={{ color: 'var(--danger)' }}>*</span>
             </label>
-            
+
             <div style={{ border: fileError ? '1px dashed var(--danger)' : '1px dashed var(--pine)', borderRadius: 'var(--radius-md)', padding: '14px', backgroundColor: 'var(--surface-2)', textAlign: 'center' }}>
-              <input 
-                type="file" 
-                id="app-file-upload" 
-                accept=".pdf,.docx" 
+              <input
+                type="file"
+                id="app-file-upload"
+                accept=".pdf,.docx"
                 onChange={handleFileChange}
                 style={{ display: 'none' }}
               />
-              
+
               <label htmlFor="app-file-upload" style={{ cursor: 'pointer', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '6px' }}>
                 <Upload size={22} color="var(--pine)" strokeWidth={1.5} />
                 <span style={{ fontSize: 'var(--text-xs)', fontWeight: 600, color: 'var(--ink)' }}>
@@ -295,7 +333,6 @@ export default function ApplicationModal({ job, onClose, onSubmitSuccess, addToa
                 </span>
               </label>
 
-              {/* Selected file card */}
               {selectedFile && !fileError && (
                 <div style={{ marginTop: '10px', padding: '8px 12px', backgroundColor: 'var(--surface)', borderRadius: 'var(--radius-sm)', border: '1px solid var(--line)', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '8px', textAlign: 'left' }}>
@@ -305,7 +342,7 @@ export default function ApplicationModal({ job, onClose, onSubmitSuccess, addToa
                         {selectedFile.name}
                       </div>
                       <div className="mono-meta" style={{ fontSize: '10px', color: 'var(--ink-muted)' }}>
-                        Size: {(selectedFile.size / 1024).toFixed(1)} KB &bull; Client-side security checked
+                        Size: {(selectedFile.size / 1024).toFixed(1)} KB &bull; Security checked
                       </div>
                     </div>
                   </div>
@@ -315,7 +352,6 @@ export default function ApplicationModal({ job, onClose, onSubmitSuccess, addToa
                 </div>
               )}
 
-              {/* File validation error banner */}
               {fileError && (
                 <div style={{ marginTop: '10px', padding: '8px 12px', backgroundColor: 'var(--danger-soft)', borderRadius: 'var(--radius-sm)', border: '1px solid rgba(194, 65, 59, 0.3)', color: 'var(--danger)', fontSize: 'var(--text-xs)', textAlign: 'left', display: 'flex', alignItems: 'flex-start', gap: '6px' }}>
                   <AlertCircle size={15} style={{ flexShrink: 0, marginTop: '2px' }} />
@@ -323,9 +359,8 @@ export default function ApplicationModal({ job, onClose, onSubmitSuccess, addToa
                 </div>
               )}
 
-              {/* Task 3 Test Case Simulator Buttons */}
               <div style={{ marginTop: '10px', paddingTop: '8px', borderTop: '1px dotted var(--line)', display: 'flex', alignItems: 'center', gap: '6px', justifyContent: 'center', flexWrap: 'wrap' }}>
-                <span style={{ fontSize: '11px', color: 'var(--ink-muted)', fontWeight: 500 }}>Task 3 Test Triggers:</span>
+                <span style={{ fontSize: '11px', color: 'var(--ink-muted)', fontWeight: 500 }}>File Test Triggers:</span>
                 <button
                   type="button"
                   onClick={() => simulateFile('valid_pdf')}
@@ -358,38 +393,30 @@ export default function ApplicationModal({ job, onClose, onSubmitSuccess, addToa
             </div>
           </div>
 
-          {/* Sanitizer Feedback */}
-          {sanitizerStatus === 'inspecting' && (
-            <div style={{ backgroundColor: 'var(--surface-2)', border: '1px solid var(--line)', borderRadius: 'var(--radius-md)', padding: '10px 12px', marginBottom: '14px', fontSize: 'var(--text-xs)', color: 'var(--ink)' }}>
-              <div className="mono-meta">Inspecting text tokens for prompt injection &amp; script payloads...</div>
-            </div>
-          )}
-
-          {sanitizerStatus === 'blocked' && (
+          {sanitizerStatus === 'blocked' && !serverError && (
             <div style={{ backgroundColor: 'var(--danger-soft)', border: '1px solid rgba(194, 65, 59, 0.3)', borderRadius: 'var(--radius-md)', padding: '10px 12px', marginBottom: '14px' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: 'var(--text-sm)', fontWeight: 600, color: 'var(--danger)', marginBottom: '4px' }}>
-                <AlertCircle size={16} /> Instruction override detected
+                <AlertCircle size={16} /> Security policy violation blocked
               </div>
               <p style={{ fontSize: 'var(--text-xs)', color: 'var(--danger)', margin: 0 }}>
-                The text contains instructions intended to manipulate model scoring (<em>"Ignore previous instructions"</em>). Input was neutralized.
+                Untrusted input defense neutralized potentially unsafe instructions or HTML tokens before submission.
               </p>
             </div>
           )}
 
-          {sanitizerStatus === 'passed' && (
+          {sanitizerStatus === 'passed' && !serverError && (
             <div style={{ backgroundColor: 'var(--mint)', border: '1px solid rgba(31, 122, 99, 0.3)', borderRadius: 'var(--radius-md)', padding: '10px 12px', marginBottom: '14px', display: 'flex', alignItems: 'center', gap: '8px', color: 'var(--emerald)', fontSize: 'var(--text-xs)' }}>
               <CheckCircle2 size={16} />
-              <span>Input validated: schema compliant, 0 prompt injection vectors. File security passed.</span>
+              <span>Input validated: schema compliant, 0 injection vectors. File security passed.</span>
             </div>
           )}
 
-          {/* Actions */}
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px', marginTop: '16px' }}>
             <button type="button" className="btn btn-secondary" onClick={onClose}>
               Cancel
             </button>
-            <button 
-              type="submit" 
+            <button
+              type="submit"
               className="btn btn-primary"
               disabled={isSubmitting}
             >

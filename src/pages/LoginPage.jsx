@@ -1,13 +1,19 @@
 import React, { useState } from 'react';
-import { Eye, EyeOff, CheckCircle2, ShieldCheck, UserCheck, KeyRound, AlertCircle, Info, ShieldAlert } from 'lucide-react';
+import { Eye, EyeOff, AlertCircle, Info } from 'lucide-react';
 import StatusChip from '../components/StatusChip';
-import { DEMO_USERS } from '../data/demoUsers';
 import { api } from '../services/api';
 
+// Classroom evaluator quick-fill helper (only populates form input fields on explicit click; never attached to user session state)
+const CLASSROOM_DEMO_CREDENTIALS = {
+  student: { email: 'm.umar@nu.edu.pk', pass: 'SafeHire#2026!Sec', label: 'Role 1: Student (Muhammad Umar Afzaal)' },
+  student2: { email: 'm.musa@nu.edu.pk', pass: 'MusaHire#2026!Sec', label: 'Role 1B: Student (Musa Rehan)' },
+  officer: { email: 'placement.officer@nu.edu.pk', pass: 'Officer#2026!Safe', label: 'Role 2: Placement Officer (Dr. Tariq Mahmood)' }
+};
+
 export default function LoginPage({ setCurrentPage, setUser, addToast }) {
-  const [selectedRole, setSelectedRole] = useState('student'); // 'student' | 'officer'
-  const [email, setEmail] = useState(DEMO_USERS.student.email);
-  const [password, setPassword] = useState(DEMO_USERS.student.password);
+  const [selectedRole, setSelectedRole] = useState('student');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [privacyConsent, setPrivacyConsent] = useState(true);
   const [loading, setLoading] = useState(false);
@@ -16,34 +22,20 @@ export default function LoginPage({ setCurrentPage, setUser, addToast }) {
 
   const roleDefinitions = {
     student: {
-      roleKey: 'student',
       title: 'Role 1: Student Job Seeker',
-      name: DEMO_USERS.student.name,
-      email: DEMO_USERS.student.email,
-      password: DEMO_USERS.student.password,
-      rollNo: DEMO_USERS.student.rollNo,
-      notice: 'Access verified degree badges, review anonymized job matches, and control contact disclosure via mutual consent.'
+      notice: 'Access verified degree badges, apply to opportunities, track applications, and control contact disclosure via mutual consent.'
     },
     officer: {
-      roleKey: 'officer',
       title: 'Role 2: University Placement Officer',
-      name: DEMO_USERS.officer.name,
-      email: DEMO_USERS.officer.email,
-      password: DEMO_USERS.officer.password,
-      officerId: DEMO_USERS.officer.officerId,
-      notice: 'Review transcript verification queue, generate SHA-256 HMAC digital signatures, and audit employer registrations.'
+      notice: 'Review transcript verification queue, issue SHA-256 HMAC digital signatures, manage requisitions, and audit employers.'
     }
   };
 
-  /**
-   * Activity 5 — Task 5: Password Strength Checker Integration
-   * Integrates pre-developed function checkPasswordStrength(password) from password_strength_helper.js
-   */
   const evaluatePassword = (pass) => {
     if (typeof window !== 'undefined' && typeof window.checkPasswordStrength === 'function') {
       const result = window.checkPasswordStrength(pass);
       let color = 'var(--danger)';
-      let width = '33%';
+      let width = pass ? '33%' : '0%';
 
       if (result.level === 'Moderate') {
         color = 'var(--saffron)';
@@ -53,26 +45,17 @@ export default function LoginPage({ setCurrentPage, setUser, addToast }) {
         width = '100%';
       }
 
-      return {
-        level: result.level,
-        score: result.score,
-        maximumScore: result.maximumScore,
-        message: result.message,
-        checks: result.checks,
-        color,
-        width
-      };
+      return { ...result, color, width };
     }
 
-    // Fallback if script is loading
     return {
       level: pass.length >= 8 ? 'Moderate' : 'Weak',
       score: pass.length >= 8 ? 3 : 1,
       maximumScore: 6,
-      message: 'Evaluating password complexity...',
+      message: 'Enter a password to evaluate complexity.',
       checks: {},
       color: pass.length >= 8 ? 'var(--saffron)' : 'var(--danger)',
-      width: pass.length >= 8 ? '66%' : '33%'
+      width: pass ? (pass.length >= 8 ? '66%' : '33%') : '0%'
     };
   };
 
@@ -80,31 +63,20 @@ export default function LoginPage({ setCurrentPage, setUser, addToast }) {
 
   const handleRoleTabChange = (roleKey) => {
     setSelectedRole(roleKey);
-    setEmail(roleDefinitions[roleKey].email);
-    setPassword(roleDefinitions[roleKey].password);
     setErrorMessage('');
     setValidationErrors({});
   };
 
-  const handleQuickFillStudent = () => {
-    setSelectedRole('student');
-    setEmail(DEMO_USERS.student.email);
-    setPassword(DEMO_USERS.student.password);
+  const fillDemoAccount = (key) => {
+    const preset = CLASSROOM_DEMO_CREDENTIALS[key];
+    setSelectedRole(key === 'officer' ? 'officer' : 'student');
+    setEmail(preset.email);
+    setPassword(preset.pass);
     setErrorMessage('');
     setValidationErrors({});
-    addToast('Populated Demo Credentials for Role 1: Student Job Seeker.', 'info');
+    addToast(`Populated credentials for ${preset.label}.`, 'info');
   };
 
-  const handleQuickFillOfficer = () => {
-    setSelectedRole('officer');
-    setEmail(DEMO_USERS.officer.email);
-    setPassword(DEMO_USERS.officer.password);
-    setErrorMessage('');
-    setValidationErrors({});
-    addToast('Populated Demo Credentials for Role 2: Placement Officer.', 'info');
-  };
-
-  // Activity 5 Task 5: Interactive test triggers for evaluation
   const setTestPassword = (type) => {
     if (type === 'weak') {
       setPassword('test1');
@@ -118,24 +90,17 @@ export default function LoginPage({ setCurrentPage, setUser, addToast }) {
     }
   };
 
-  /**
-   * Activity 5 Task 1: Secure Input Validation & Trimming
-   * Activity 6 Task 4: Backend Login with JWT issuance
-   */
   const handleSubmit = async (e) => {
     e.preventDefault();
     setErrorMessage('');
     const errors = {};
 
-    // 1. Trim leading and trailing spaces (Task 1 requirement)
     const trimmedEmail = (email || '').trim();
     const trimmedPassword = (password || '').trim();
 
-    // 2. Prevent submission of empty mandatory fields
     if (!trimmedEmail) {
       errors.email = 'Email address is a required mandatory field.';
     } else {
-      // 3. Validate expected input formats (Email format regex)
       const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
       if (!emailRegex.test(trimmedEmail)) {
         errors.email = 'Please provide a valid institutional email format (e.g., student@nu.edu.pk).';
@@ -147,7 +112,6 @@ export default function LoginPage({ setCurrentPage, setUser, addToast }) {
     if (!trimmedPassword) {
       errors.password = 'Password is a required mandatory field.';
     } else if (trimmedPassword.length < 6) {
-      // 4. Apply appropriate minimum and maximum character limits
       errors.password = 'Password must be at least 6 characters.';
     } else if (trimmedPassword.length > 128) {
       errors.password = 'Password exceeds maximum length limit of 128 characters.';
@@ -163,16 +127,16 @@ export default function LoginPage({ setCurrentPage, setUser, addToast }) {
     setLoading(true);
 
     try {
-      // Connect to Activity 6 Real Backend API
       const authResult = await api.login(trimmedEmail, trimmedPassword);
 
       setLoading(false);
+      setPassword(''); // Never retain password in component state after auth
       setUser(authResult.user);
 
       if (authResult.fallback) {
-        addToast(`Authenticated as ${authResult.user.name} (${authResult.user.role}). [Classroom Mock Mode]`, 'info');
+        addToast(`Authenticated as ${authResult.user.name} (${authResult.user.role}). [Offline Demo Mode]`, 'info');
       } else {
-        addToast(`Authenticated as ${authResult.user.name}. JWT Issued and Verified!`, 'success');
+        addToast(`Authenticated as ${authResult.user.name}. Signed JWT Issued and Verified!`, 'success');
       }
 
       setCurrentPage('dashboard');
@@ -187,26 +151,25 @@ export default function LoginPage({ setCurrentPage, setUser, addToast }) {
   return (
     <main style={{ padding: '48px 0 72px' }}>
       <div className="container" style={{ maxWidth: '540px' }}>
-        
-        {/* Card */}
+
         <div className="card-base" style={{ padding: '32px' }}>
-          
+
           <div style={{ marginBottom: '24px' }}>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-              <span className="label-caps" style={{ color: 'var(--emerald)' }}>SSD Activity 5 &amp; 6 Authentication</span>
-              <StatusChip variant="mint">JWT Protected</StatusChip>
+              <span className="label-caps" style={{ color: 'var(--emerald)' }}>RBAC &amp; JWT Authentication</span>
+              <StatusChip variant="mint">JWT + Revocation Active</StatusChip>
             </div>
             <h1 className="title-page" style={{ marginTop: '6px', marginBottom: '6px' }}>
               Sign in to SafeHire
             </h1>
             <p className="body-sm">
-              Role-Based Access Control (RBAC). Passwords are validated using <span className="mono-meta">password_strength_helper.js</span> and authenticated via backend JWT.
+              Role-Based Access Control (RBAC). Passwords are evaluated using <span className="mono-meta">password_strength_helper.js</span> and authenticated via backend bcrypt + HS256 JWT.
             </p>
           </div>
 
           {/* Role Tabs */}
           <div style={{ marginBottom: '18px' }}>
-            <label className="field-label">Select Demo Role to Test</label>
+            <label className="field-label">Role Scope Overview</label>
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px', backgroundColor: 'var(--surface-2)', padding: '4px', borderRadius: 'var(--radius-md)', border: '1px solid var(--line)' }}>
               <button
                 type="button"
@@ -220,7 +183,6 @@ export default function LoginPage({ setCurrentPage, setUser, addToast }) {
                   border: selectedRole === 'student' ? '1px solid var(--line)' : '1px solid transparent',
                   borderRadius: 'var(--radius-sm)',
                   cursor: 'pointer',
-                  transition: 'all var(--transition)',
                   textAlign: 'center'
                 }}
               >
@@ -239,7 +201,6 @@ export default function LoginPage({ setCurrentPage, setUser, addToast }) {
                   border: selectedRole === 'officer' ? '1px solid var(--line)' : '1px solid transparent',
                   borderRadius: 'var(--radius-sm)',
                   cursor: 'pointer',
-                  transition: 'all var(--transition)',
                   textAlign: 'center'
                 }}
               >
@@ -248,20 +209,18 @@ export default function LoginPage({ setCurrentPage, setUser, addToast }) {
             </div>
           </div>
 
-          {/* Role Context Notice */}
           <div style={{ backgroundColor: 'var(--surface-2)', padding: '12px 14px', borderRadius: 'var(--radius-md)', border: '1px solid var(--line)', marginBottom: '20px', fontSize: 'var(--text-xs)', color: 'var(--ink)' }}>
             <span style={{ fontWeight: 600 }}>{roleDefinitions[selectedRole].title}:</span> {roleDefinitions[selectedRole].notice}
           </div>
 
           {errorMessage && (
-            <div style={{ backgroundColor: 'var(--danger-soft)', border: '1px solid rgba(194, 65, 59, 0.3)', color: '#821D18', padding: '10px 14px', borderRadius: 'var(--radius-sm)', fontSize: 'var(--text-xs)', marginBottom: '16px', display: 'flex', alignItems: 'center', gap: '8px' }}>
+            <div id="login-error-banner" style={{ backgroundColor: 'var(--danger-soft)', border: '1px solid rgba(194, 65, 59, 0.3)', color: '#821D18', padding: '10px 14px', borderRadius: 'var(--radius-sm)', fontSize: 'var(--text-xs)', marginBottom: '16px', display: 'flex', alignItems: 'center', gap: '8px' }}>
               <AlertCircle size={16} />
               <span>{errorMessage}</span>
             </div>
           )}
 
           <form onSubmit={handleSubmit} noValidate>
-            {/* Field 1: Email */}
             <div className="form-field">
               <label className="field-label" htmlFor="login-email">
                 Institutional Email Address <span style={{ color: 'var(--danger)' }}>*</span>
@@ -275,7 +234,7 @@ export default function LoginPage({ setCurrentPage, setUser, addToast }) {
                   setEmail(e.target.value);
                   if (validationErrors.email) setValidationErrors(prev => ({ ...prev, email: null }));
                 }}
-                placeholder="Enter registered institutional email"
+                placeholder="Enter registered institutional email (e.g. m.umar@nu.edu.pk)"
                 required
                 maxLength={100}
                 style={{ borderColor: validationErrors.email ? 'var(--danger)' : undefined }}
@@ -287,7 +246,6 @@ export default function LoginPage({ setCurrentPage, setUser, addToast }) {
               )}
             </div>
 
-            {/* Field 2: Password with Task 5 Strength Checker */}
             <div className="form-field">
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '6px' }}>
                 <label className="field-label" htmlFor="login-password" style={{ margin: 0 }}>
@@ -311,7 +269,7 @@ export default function LoginPage({ setCurrentPage, setUser, addToast }) {
                   placeholder="Enter your password"
                   required
                   maxLength={128}
-                  style={{ 
+                  style={{
                     paddingRight: '40px',
                     borderColor: validationErrors.password ? 'var(--danger)' : undefined
                   }}
@@ -344,7 +302,6 @@ export default function LoginPage({ setCurrentPage, setUser, addToast }) {
                 </div>
               )}
 
-              {/* Activity 5 Task 5: Dynamic Password Strength & Feedback Box */}
               <div style={{ marginTop: '10px', padding: '10px 12px', backgroundColor: 'var(--surface-2)', borderRadius: 'var(--radius-sm)', border: '1px solid var(--line)' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
                   <span style={{ fontSize: 'var(--text-xs)', fontWeight: 600, color: 'var(--ink)' }}>
@@ -364,7 +321,6 @@ export default function LoginPage({ setCurrentPage, setUser, addToast }) {
                   {strength.message}
                 </p>
 
-                {/* 1-Click Test Triggers for Evaluators */}
                 <div style={{ marginTop: '8px', paddingTop: '8px', borderTop: '1px dashed var(--line)', display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
                   <span style={{ fontSize: '11px', color: 'var(--ink-muted)', fontWeight: 500 }}>Test Cases:</span>
                   <button
@@ -392,7 +348,6 @@ export default function LoginPage({ setCurrentPage, setUser, addToast }) {
               </div>
             </div>
 
-            {/* Privacy Checkbox */}
             <div style={{ marginTop: '16px', marginBottom: '24px' }}>
               <label style={{ display: 'flex', alignItems: 'flex-start', gap: '8px', cursor: 'pointer', fontSize: 'var(--text-xs)', color: 'var(--ink-muted)' }}>
                 <input
@@ -413,31 +368,41 @@ export default function LoginPage({ setCurrentPage, setUser, addToast }) {
               disabled={loading}
               style={{ width: '100%' }}
             >
-              {loading ? 'Authenticating via Backend JWT...' : `Sign In as ${selectedRole === 'student' ? 'Student' : 'Placement Officer'}`}
+              {loading ? 'Authenticating via Backend JWT...' : 'Sign In with Institutional Credentials'}
             </button>
           </form>
 
-          {/* Quick Demo Shortcuts for Evaluators */}
+          {/* 1-Click Classroom Quick-Fill Shortcuts */}
           <div style={{ borderTop: '1px solid var(--line)', marginTop: '24px', paddingTop: '16px' }}>
             <div style={{ fontSize: 'var(--text-xs)', fontWeight: 600, color: 'var(--ink)', marginBottom: '10px', textAlign: 'center' }}>
-              1-Click Demo User Credentials:
+              1-Click Classroom Evaluation Accounts:
             </div>
-            
+
             <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
               <button
                 type="button"
                 className="btn btn-secondary btn-sm"
-                onClick={handleQuickFillStudent}
+                onClick={() => fillDemoAccount('student')}
                 style={{ width: '100%', justifyContent: 'space-between', display: 'flex', alignItems: 'center' }}
               >
-                <span>Role 1: Student (Muhammad Umar Afzaal)</span>
+                <span>Role 1A: Student (Muhammad Umar Afzaal)</span>
                 <span className="mono-meta" style={{ fontSize: '11px', color: 'var(--emerald)' }}>23F-3106</span>
               </button>
 
               <button
                 type="button"
                 className="btn btn-secondary btn-sm"
-                onClick={handleQuickFillOfficer}
+                onClick={() => fillDemoAccount('student2')}
+                style={{ width: '100%', justifyContent: 'space-between', display: 'flex', alignItems: 'center' }}
+              >
+                <span>Role 1B: Student (Musa Rehan)</span>
+                <span className="mono-meta" style={{ fontSize: '11px', color: 'var(--emerald)' }}>23F-3093</span>
+              </button>
+
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={() => fillDemoAccount('officer')}
                 style={{ width: '100%', justifyContent: 'space-between', display: 'flex', alignItems: 'center' }}
               >
                 <span>Role 2: Officer (Dr. Tariq Mahmood)</span>
@@ -448,9 +413,8 @@ export default function LoginPage({ setCurrentPage, setUser, addToast }) {
 
         </div>
 
-        {/* Footnote */}
         <div style={{ textAlign: 'center', marginTop: '16px', fontSize: 'var(--text-xs)', color: 'var(--ink-muted)' }}>
-          Stateless JWT &bull; Bcrypt Salted Hashing &bull; No passwords stored in browser storage
+          Stateless JWT + JTI Revocation &bull; Bcrypt Salted Hashing &bull; No passwords stored in browser storage
         </div>
 
       </div>

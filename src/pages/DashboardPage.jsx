@@ -2,8 +2,17 @@ import React from 'react';
 import StudentDashboard from './StudentDashboard';
 import OfficerDashboard from './OfficerDashboard';
 
-export default function DashboardPage({ user, onOpenAudit, onLogout, addToast, setCurrentPage, opportunities = [] }) {
-  // Defensive check: if unauthenticated, prompt redirect to login
+export default function DashboardPage({
+  user,
+  onOpenAudit,
+  onLogout,
+  addToast,
+  setCurrentPage,
+  opportunities = [],
+  onUpdateOpportunity,
+  onDeleteOpportunity,
+  onRefreshOpportunities
+}) {
   if (!user) {
     return (
       <div style={{ padding: '64px 0', minHeight: '60vh', display: 'flex', alignItems: 'center' }}>
@@ -14,9 +23,9 @@ export default function DashboardPage({ user, onOpenAudit, onLogout, addToast, s
               Authentication Required
             </h2>
             <p className="body-sm" style={{ marginBottom: '24px' }}>
-              The protected dashboard cannot be accessed without an active session. Please sign in with one of the authorized demo roles.
+              The protected dashboard cannot be accessed without an active authenticated session. Please sign in with an authorized account.
             </p>
-            <button 
+            <button
               className="btn btn-primary"
               onClick={() => setCurrentPage('login')}
               style={{ width: '100%' }}
@@ -29,23 +38,26 @@ export default function DashboardPage({ user, onOpenAudit, onLogout, addToast, s
     );
   }
 
-  // Role 2: Placement Officer Dashboard
-  if (user.role === 'Placement Officer') {
+  const isOfficer = user.role === 'Placement Officer' || user.roleKey === 'placement_officer';
+
+  if (isOfficer) {
     return (
-      <OfficerDashboard 
+      <OfficerDashboard
         user={user}
         onOpenAudit={onOpenAudit}
         onLogout={onLogout}
         addToast={addToast}
         setCurrentPage={setCurrentPage}
         opportunities={opportunities}
+        onUpdateOpportunity={onUpdateOpportunity}
+        onDeleteOpportunity={onDeleteOpportunity}
+        onRefreshOpportunities={onRefreshOpportunities}
       />
     );
   }
 
-  // Role 1: Student Job Seeker Dashboard (Default)
   return (
-    <StudentDashboard 
+    <StudentDashboard
       user={user}
       onOpenAudit={onOpenAudit}
       onLogout={onLogout}
