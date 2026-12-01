@@ -1,5 +1,5 @@
-# Dockerfile for SafeHire Backend & Full-Stack Deployment
-FROM node:20-slim
+# Dockerfile for SafeHire Backend & Full-Stack Deployment (Debian Trixie provides GLIBC >= 2.38 required by sqlite3 v6)
+FROM node:20-trixie-slim
 
 WORKDIR /app
 
