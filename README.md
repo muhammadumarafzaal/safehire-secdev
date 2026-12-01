@@ -6,6 +6,7 @@
 > - **Muhammad Umar Afzaal** (`23F-3106`) &mdash; Module 1 Lead (Opportunity Posting, Editing & Requisition Governance + Auth/JWT Core)  
 > - **Musa Rehan** (`23F-3093`) &mdash; Module 2 Lead (Verified Catalog Explorer, Candidate Applications, Selective Disclosure & Verification Queue)  
 > **Live Frontend Showcase:** [https://safehire-secdev.vercel.app/](https://safehire-secdev.vercel.app/)  
+> **Live Backend API (SnapDeploy):** [https://safehire-secdev-76d03.containers.snapdeploy.app/api/health](https://safehire-secdev-76d03.containers.snapdeploy.app/api/health)  
 > **GitHub Repository:** [https://github.com/muhammadumarafzaal/safehire-secdev](https://github.com/muhammadumarafzaal/safehire-secdev)
 
 [![CI Build & Security Verification](https://github.com/muhammadumarafzaal/safehire-secdev/actions/workflows/deploy.yml/badge.svg)](https://github.com/muhammadumarafzaal/safehire-secdev/actions)
