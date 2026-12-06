@@ -288,6 +288,26 @@ router.patch('/:id/offer', authenticateToken, requireRole('placement_officer'), 
       return res.status(404).json({ error: 'Not Found', message: `Application ${id} was not found.` });
     }
 
+    // Require signed/verified institutional transcript before extending an interview offer
+    const verification = await get(
+      'SELECT id, status FROM verifications WHERE roll_no = ?',
+      [row.roll_no]
+    );
+    if (!verification || verification.status !== 'verified') {
+      await recordAuditLog({
+        blockHash: `0xOFFER-BLOCK-${crypto.randomBytes(2).toString('hex').toUpperCase()}`,
+        action: 'OFFER_BLOCKED_UNVERIFIED',
+        performedBy: req.user.name,
+        role: req.user.role,
+        targetId: id,
+        details: `Blocked interview offer for ${row.student_name} (${row.roll_no}): transcript not yet verified/signed`
+      });
+      return res.status(400).json({
+        error: 'Transcript Verification Required',
+        message: `Cannot extend interview offer for ${row.student_name} (${row.roll_no}) until their academic transcript is cryptographically signed.`
+      });
+    }
+
     await run(
       `UPDATE applications SET status = 'interview_offered' WHERE id = ?`,
       [id]

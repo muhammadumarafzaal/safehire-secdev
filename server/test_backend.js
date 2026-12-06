@@ -351,6 +351,12 @@ async function runTests() {
 
     // 5. Verification Signing & Company Vetting
     await run("UPDATE verifications SET status = 'pending', audit_hash = NULL, audit_id = NULL WHERE id = 'REQ-3093'");
+    const unverifiedOfferRes = await request({
+      hostname: '127.0.0.1', port: PORT, path: '/api/applications/APP-102/offer', method: 'PATCH',
+      headers: { Authorization: `Bearer ${offToken}` }
+    });
+    assert(unverifiedOfferRes.statusCode === 400, 'Offer blocked (400) when student transcript is unsigned/pending');
+
     const signRes = await request({
       hostname: '127.0.0.1', port: PORT, path: '/api/verifications/REQ-3093/sign', method: 'POST',
       headers: { Authorization: `Bearer ${offToken}` }
